@@ -1,5 +1,5 @@
 // இங்கே உங்கள் Google Apps Script Web App URL-ஐ ஒட்டவும்
-const SHEET_API_URL = "உங்கள்_GOOGLE_APPS_SCRIPT_URL_இங்கே_ஒட்டவும்";
+const SHEET_API_URL = "https://script.google.com/macros/s/AKfycbzBYFU_LeYQa_Fd5TksBlCw2J3eSnHgnenG8pCp3J9NuIhBwERcyNaGMaPm4hruQ_NGFA/exec";
 let liveBusList = [];
 
 async function syncBusSheet() {
