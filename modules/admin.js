@@ -1,4 +1,3 @@
-// அட்மின் PIN (Default: 1234)
 let savedAdminPin = localStorage.getItem('adminPin') || '1234';
 let isAdminLoggedIn = false;
 
@@ -8,115 +7,93 @@ function renderAdminModule() {
 
   const isTa = currentLang === 'ta';
   const selectedDistrict = document.getElementById('districtSelect')?.value || 'Theni';
-  const stops = typeof getDistrictStops === 'function' ? getDistrictStops(selectedDistrict) : [];
-  const stopOptions = stops.map(s => `<option value="${s}">${s}</option>`).join('');
+  const baseOors = typeof getDistrictStops === 'function' ? getDistrictStops(selectedDistrict) : [];
+  const oorOptions = baseOors.map(o => `<option value="${o}">${o}</option>`).join('');
 
-  // தேர்ந்தெடுக்கப்பட்ட மாவட்டத்தின் பஸ் பட்டியல் (Delete செய்வதற்காக)
-  const districtBuses = buses
-    .map((b, index) => ({ ...b, originalIndex: index }))
-    .filter(b => b.district === selectedDistrict);
+  const districtTimings = liveBusList.filter(b => b.district.toLowerCase() === selectedDistrict.toLowerCase());
 
-  const busManageList = districtBuses.length === 0
-    ? `<p style="font-size:0.8rem; color:#c4b5fd;">${isTa ? 'இந்த மாவட்டத்தில் பஸ் விவரங்கள் இல்லை.' : 'No buses added yet.'}</p>`
-    : districtBuses.map(b => `
+  const manageListHTML = districtTimings.length === 0
+    ? `<p style="font-size:0.8rem; color:#c4b5fd;">${isTa ? 'நேரங்கள் எதுவும் இல்லை.' : 'No timings yet.'}</p>`
+    : districtTimings.map(b => `
         <div class="list-item" style="padding:8px 10px;">
           <div class="list-info">
-            <h4 style="font-size:0.85rem;">${b.timeDisplay} • ${b.busName}</h4>
-            <p style="font-size:0.75rem;">${b.from} → ${b.to}</p>
+            <h4 style="font-size:0.85rem;">${b.oor} • ${b.busType}</h4>
+            <p style="font-size:0.8rem; color:#38bdf8;">🕒 ${b.timing}</p>
           </div>
-          <button class="action-btn" style="background:#dc2626; padding:5px 9px;" onclick="adminDeleteBus(${b.originalIndex})">🗑️</button>
+          <button class="action-btn" style="background:#dc2626; padding:5px 9px;" onclick="adminDeleteFromSheet(${b.row})">🗑️</button>
         </div>
       `).join('');
 
   container.innerHTML = `
     <div class="glass-card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3>🔐 ${isTa ? 'அட்மின் கட்டுப்பாட்டு அறை' : 'Admin Control Panel'}</h3>
+        <h3>🔐 ${isTa ? 'அட்மின் பேனல் (Google Sheet Sync)' : 'Admin Panel'}</h3>
         ${isAdminLoggedIn ? `<button class="lang-btn" onclick="logoutAdmin()">Logout</button>` : ''}
       </div>
 
-      <!-- LOGIN SECTION -->
       <div id="adminLoginBox" style="display:${isAdminLoggedIn ? 'none' : 'block'};">
         <div class="form-group">
-          <label>${isTa ? 'அட்மின் PIN உள்ளிடவும் (Default: 1234)' : 'Enter Admin PIN (Default: 1234)'}</label>
+          <label>${isTa ? 'அட்மின் PIN (Default: 1234)' : 'Admin PIN (Default: 1234)'}</label>
           <input type="password" id="adminPinInput" placeholder="••••" />
         </div>
-        <button class="btn-primary" onclick="unlockAdmin()">${isTa ? 'உள்நுழை (Login)' : 'Login Admin'}</button>
+        <button class="btn-primary" onclick="unlockAdmin()">${isTa ? 'உள்நுழை' : 'Login'}</button>
       </div>
 
-      <!-- ADMIN CONTROLS SECTION -->
       <div id="adminControls" style="display:${isAdminLoggedIn ? 'block' : 'none'};">
-        
-        <!-- 1. Feature Switches -->
-        <h4 style="margin:10px 0 5px; font-size:0.9rem; color:#f472b6;">⚙️ ${isTa ? 'வசதிகள் கட்டுப்பாடு (ON / OFF)' : 'Feature Controls'}</h4>
         <div class="switch-row">
-          <span>${isTa ? 'பஸ் புக்கிங் பட்டன் (Bus Booking)' : 'Bus Booking Button'}</span>
-          <label class="switch">
-            <input type="checkbox" id="toggleBooking" ${appSettings.bookingOn ? 'checked' : ''} onchange="updateAdminSwitches()" />
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="switch-row">
-          <span>${isTa ? 'ஷாப்பிங் டேப் (Shopping Store)' : 'Shopping Tab'}</span>
+          <span>${isTa ? 'ஷாப்பிங் டேப் (Shopping Tab)' : 'Shopping Tab'}</span>
           <label class="switch">
             <input type="checkbox" id="toggleShopping" ${appSettings.shoppingOn ? 'checked' : ''} onchange="updateAdminSwitches()" />
             <span class="slider"></span>
           </label>
         </div>
 
-        <!-- 2. Add New Bus Timing -->
-        <h4 style="margin:18px 0 8px; font-size:0.9rem; color:#38bdf8;">🚌 ${isTa ? `புதிய பஸ் நேரம் சேர்க்க (${selectedDistrict})` : `Add Bus Timing (${selectedDistrict})`}</h4>
+        <h4 style="margin:15px 0 8px; font-size:0.92rem; color:#38bdf8;">➕ ${isTa ? `நேரம் சேர்க்க (${selectedDistrict})` : `Add Timing (${selectedDistrict})`}</h4>
         <div class="form-group">
-          <label>${isTa ? 'புறப்படும் இடம் (From)' : 'From'}</label>
-          <select id="adminFrom" class="form-control">${stopOptions}</select>
+          <label>${isTa ? 'ஊர் / பஸ் ஸ்டாண்ட் (Oor)' : 'Oor / Stop'}</label>
+          <select id="adminOorSelect" class="form-control">${oorOptions}</select>
         </div>
         <div class="form-group">
-          <label>${isTa ? 'செல்லும் இடம் (To)' : 'To'}</label>
-          <select id="adminTo" class="form-control">${stopOptions}</select>
+          <label>${isTa ? 'அல்லது புதிய ஊர் பெயர் (Optional)' : 'Or Type New Oor Name'}</label>
+          <input type="text" id="adminCustomOor" placeholder="${isTa ? 'பட்டியலில் இல்லாத ஊர் எனில் டைப் செய்க' : 'Type new stop if not in list'}" />
         </div>
         <div class="form-group">
-          <label>${isTa ? 'புறப்படும் நேரம் (Time)' : 'Departure Time'}</label>
-          <input type="time" id="adminTime" class="form-control" />
+          <label>${isTa ? 'பேருந்து வகை (Bus Type)' : 'Bus Type'}</label>
+          <select id="adminBusType" class="form-control">
+            <option value="Townbus">Townbus</option>
+            <option value="Private Bus">Private Bus</option>
+            <option value="Express">Express</option>
+            <option value="SETC">SETC</option>
+          </select>
         </div>
         <div class="form-group">
-          <label>${isTa ? 'பஸ் பெயர் / வகை' : 'Bus Name / Type'}</label>
-          <input type="text" id="adminBusName" placeholder="${isTa ? 'உதா: Town Bus / SETC Express' : 'e.g. Town Bus / Express'}" />
+          <label>${isTa ? 'புறப்படும் நேரம் (Starting Time)' : 'Starting Time'}</label>
+          <input type="text" id="adminTimingInput" placeholder="உதா: 06:50 AM அல்லது 19:06 அல்லது Next Day" />
         </div>
-        <button class="btn-primary" onclick="adminAddBus()">${isTa ? '+ பஸ் நேரத்தைச் சேமி' : '+ Save Bus Timing'}</button>
+        <button class="btn-primary" id="saveSheetBtn" onclick="adminAddToSheet()">${isTa ? 'Google Sheet-ல் சேமி' : 'Save to Google Sheet'}</button>
 
-        <!-- 3. Manage / Delete Existing Buses -->
-        <h4 style="margin:18px 0 8px; font-size:0.9rem; color:#c4b5fd;">📋 ${isTa ? 'சேர்க்கப்பட்ட பஸ்கள்' : 'Saved Buses'} (${districtBuses.length})</h4>
-        <div style="max-height:200px; overflow-y:auto;">
-          ${busManageList}
-        </div>
+        <h4 style="margin:18px 0 8px; font-size:0.9rem; color:#c4b5fd;">📋 ${isTa ? 'சேர்க்கப்பட்ட நேரங்கள்' : 'Saved Timings'} (${districtTimings.length})</h4>
+        <div style="max-height:220px; overflow-y:auto;">${manageListHTML}</div>
 
-        <!-- 4. Add New Town / Bus Stand -->
-        <h4 style="margin:18px 0 8px; font-size:0.9rem; color:#34d399;">📍 ${isTa ? `புதிய ஊர் / பஸ் ஸ்டாண்ட் சேர்க்க (${selectedDistrict})` : `Add New Stop (${selectedDistrict})`}</h4>
+        <h4 style="margin:18px 0 8px; font-size:0.9rem; color:#a78bfa;">🖼️ ${isTa ? `மாவட்டப் படம் & தகவல் மாற்ற (${selectedDistrict})` : `Edit District Banner (${selectedDistrict})`}</h4>
         <div class="form-group">
-          <input type="text" id="newStopName" placeholder="${isTa ? 'புதிய ஊர் / நிறுத்தம் பெயர்' : 'Enter Town / Bus Stand Name'}" />
+          <input type="text" id="bannerImgUrl" placeholder="${isTa ? 'படத்தின் லிங்க் (Image URL)' : 'Image URL (https://...)'}" />
         </div>
-        <button class="btn-primary" onclick="adminAddStop()">${isTa ? '+ ஊர் சேர்க்க' : '+ Add Stop'}</button>
-
-        <!-- 5. Change Admin PIN -->
-        <h4 style="margin:18px 0 8px; font-size:0.9rem; color:#fbbf24;">🔑 ${isTa ? 'அட்மின் PIN மாற்ற' : 'Change Admin PIN'}</h4>
-        <div style="display:flex; gap:8px;">
-          <input type="password" id="newAdminPin" placeholder="${isTa ? 'புதிய PIN' : 'New PIN'}" />
-          <button class="action-btn" style="white-space:nowrap;" onclick="changeAdminPin()">${isTa ? 'மாற்று' : 'Update'}</button>
+        <div class="form-group">
+          <input type="text" id="bannerDescText" placeholder="${isTa ? 'மாவட்டச் சிறப்பு விளக்கம்' : 'District Description'}" />
         </div>
-
+        <button class="btn-primary" onclick="adminSaveBanner()">${isTa ? 'படம் & தகவலைச் சேமி' : 'Save Banner'}</button>
       </div>
     </div>
   `;
 }
 
 function unlockAdmin() {
-  const entered = document.getElementById('adminPinInput').value;
-  if (entered === savedAdminPin) {
+  if (document.getElementById('adminPinInput').value === savedAdminPin) {
     isAdminLoggedIn = true;
     renderAdminModule();
   } else {
-    alert(currentLang === 'ta' ? 'தவறான PIN!' : 'Incorrect PIN!');
+    alert('தவறான PIN!');
   }
 }
 
@@ -126,83 +103,57 @@ function logoutAdmin() {
 }
 
 function updateAdminSwitches() {
-  appSettings.bookingOn = document.getElementById('toggleBooking').checked;
   appSettings.shoppingOn = document.getElementById('toggleShopping').checked;
   localStorage.setItem('appSettings', JSON.stringify(appSettings));
   applyGlobalSettings();
 }
 
-function adminAddBus() {
-  const isTa = currentLang === 'ta';
+async function adminAddToSheet() {
   const district = document.getElementById('districtSelect').value;
-  const from = document.getElementById('adminFrom').value;
-  const to = document.getElementById('adminTo').value;
-  const time24 = document.getElementById('adminTime').value;
-  const busName = document.getElementById('adminBusName').value.trim() || 'Town Bus';
+  const customOor = document.getElementById('adminCustomOor').value.trim();
+  const oor = customOor || document.getElementById('adminOorSelect').value;
+  const busType = document.getElementById('adminBusType').value;
+  const timing = document.getElementById('adminTimingInput').value.trim();
 
-  if (!from || !to || !time24) {
-    alert(isTa ? 'From, To மற்றும் நேரம் ஆகியவற்றை உள்ளிடவும்!' : 'Please fill From, To, and Time!');
-    return;
-  }
+  if (!oor || !timing) return alert('ஊர் மற்றும் நேரத்தை உள்ளிடவும்!');
 
-  if (from === to) {
-    alert(isTa ? 'புறப்படும் இடமும் செல்லும் இடமும் ஒன்றாக இருக்கக் கூடாது!' : 'From and To cannot be the same!');
-    return;
-  }
+  const btn = document.getElementById('saveSheetBtn');
+  btn.textContent = 'சேமிக்கிறது... (Saving...)';
+  btn.disabled = true;
 
-  // 24-hour நேரத்தை AM/PM வடிவத்திற்கு மாற்றுதல்
-  let [h, m] = time24.split(':').map(Number);
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 || 12;
-  const timeDisplay = `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+  await fetch(SHEET_API_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    body: JSON.stringify({ action: 'add', district, oor, busType, timing })
+  });
 
-  buses.push({ district, from, to, time24, timeDisplay, busName });
-  localStorage.setItem('buses', JSON.stringify(buses));
-
-  alert(isTa ? `வெற்றிகரமாகச் சேர்க்கப்பட்டது: ${from} → ${to} (${timeDisplay})` : `Added: ${from} → ${to} (${timeDisplay})`);
-  renderAdminModule();
-  if (typeof renderBusModule === 'function') renderBusModule();
+  alert('வெற்றிகரமாக Google Sheet & ஆப்பில் சேமிக்கப்பட்டது!');
+  setTimeout(syncBusSheet, 1500);
 }
 
-function adminDeleteBus(index) {
-  const isTa = currentLang === 'ta';
-  if (confirm(isTa ? 'இந்த பஸ் நேரத்தை நீக்கவா?' : 'Delete this bus timing?')) {
-    buses.splice(index, 1);
-    localStorage.setItem('buses', JSON.stringify(buses));
-    renderAdminModule();
-    if (typeof renderBusModule === 'function') renderBusModule();
-  }
+async function adminDeleteFromSheet(row) {
+  if (!confirm('Google Sheet-லிருந்து இந்த நேரத்தை நீக்கவா?')) return;
+  await fetch(SHEET_API_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    body: JSON.stringify({ action: 'delete', row })
+  });
+  setTimeout(syncBusSheet, 1500);
 }
 
-function adminAddStop() {
-  const isTa = currentLang === 'ta';
+function adminSaveBanner() {
   const district = document.getElementById('districtSelect').value;
-  const newStop = document.getElementById('newStopName').value.trim();
-  if (!newStop) {
-    alert(isTa ? 'ஊர் / பஸ் ஸ்டாண்ட் பெயரை உள்ளிடவும்!' : 'Enter stop name!');
-    return;
-  }
+  const img = document.getElementById('bannerImgUrl').value.trim();
+  const desc = document.getElementById('bannerDescText').value.trim();
 
-  if (!customStops[district]) customStops[district] = [];
-  if (!customStops[district].includes(newStop)) {
-    customStops[district].push(newStop);
-    localStorage.setItem('customStops', JSON.stringify(customStops));
-  }
+  if (!img && !desc) return alert('படத்தின் லிங்க் அல்லது விளக்கத்தை உள்ளிடவும்!');
 
-  alert(isTa ? `${district} மாவட்டத்தில் "${newStop}" சேர்க்கப்பட்டது!` : `"${newStop}" added to ${district}!`);
-  renderAdminModule();
+  let banners = JSON.parse(localStorage.getItem('districtBanners')) || {};
+  banners[district] = {
+    img: img || (banners[district]?.img || 'https://images.unsplash.com/photo-1582510003544-4d00b7f74220?auto=format&fit=crop&w=600&q=80'),
+    desc: desc || (banners[district]?.desc || '')
+  };
+  localStorage.setItem('districtBanners', JSON.stringify(banners));
+  alert(`${district} மாவட்ட பேனர் அப்டேட் செய்யப்பட்டது!`);
   if (typeof renderBusModule === 'function') renderBusModule();
-}
-
-function changeAdminPin() {
-  const isTa = currentLang === 'ta';
-  const newPin = document.getElementById('newAdminPin').value.trim();
-  if (newPin.length < 4) {
-    alert(isTa ? 'குறைந்தது 4 இலக்க PIN உள்ளிடவும்!' : 'Enter at least a 4-digit PIN!');
-    return;
-  }
-  savedAdminPin = newPin;
-  localStorage.setItem('adminPin', newPin);
-  document.getElementById('newAdminPin').value = '';
-  alert(isTa ? 'அட்மின் PIN மாற்றப்பட்டது!' : 'Admin PIN updated!');
 }
