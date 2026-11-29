@@ -27,7 +27,7 @@ function renderAdminModule() {
   container.innerHTML = `
     <div class="glass-card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3>🔐 ${isTa ? 'அட்மின் பேனல் (Google Sheet Sync)' : 'Admin Panel'}</h3>
+        <h3>🔐 ${isTa ? 'அட்மின் பேனல்' : 'Admin Panel'}</h3>
         ${isAdminLoggedIn ? `<button class="lang-btn" onclick="logoutAdmin()">Logout</button>` : ''}
       </div>
 
@@ -48,17 +48,33 @@ function renderAdminModule() {
           </label>
         </div>
 
-        <h4 style="margin:15px 0 8px; font-size:0.92rem; color:#38bdf8;">➕ ${isTa ? `நேரம் சேர்க்க (${selectedDistrict})` : `Add Timing (${selectedDistrict})`}</h4>
+        <!-- 1. BULK PASTE UPLOAD (ஒரே நேரத்தில் 30-50 நேரங்களை மொத்தமாக ஏற்றும் வசதி) -->
+        <h4 style="margin:16px 0 8px; font-size:0.95rem; color:#34d399;">⚡ ${isTa ? `மொத்தமாக நேரங்களை ஏற்ற (${selectedDistrict})` : `Bulk Paste Timings (${selectedDistrict})`}</h4>
         <div class="form-group">
-          <label>${isTa ? 'ஊர் / பஸ் ஸ்டாண்ட் (Oor)' : 'Oor / Stop'}</label>
+          <label>${isTa ? 'ஊர் / பஸ் ஸ்டாண்ட் (Oor)' : 'Oor / Bus Stand'}</label>
+          <select id="bulkOorSelect" class="form-control">${oorOptions}</select>
+        </div>
+        <div class="form-group">
+          <input type="text" id="bulkCustomOor" placeholder="${isTa ? 'அல்லது புதிய ஊர் பெயர் (Optional)' : 'Or Type New Oor Name'}" />
+        </div>
+        <div class="form-group">
+          <input type="text" id="bulkDestination" placeholder="${isTa ? 'செல்லும் ஊர் குறிப்பு (உதா: To Salem)' : 'Destination Note (e.g. To Salem)'}" />
+        </div>
+        <div class="form-group">
+          <label>${isTa ? 'எழுத்து வடிவில் உள்ள நேரங்களை இங்கே Paste செய்யவும்:' : 'Paste All Timings Here (One per line):'}</label>
+          <textarea id="bulkTextInput" rows="6" style="width:100%; padding:10px; border-radius:12px; background:rgba(13,6,31,0.75); color:#fff; border:1px solid rgba(255,255,255,0.2);" placeholder="3:25AM (BALAJI)&#10;4:50AM (SLR)&#10;6:10AM&#10;9:05AM (வெ.ப)"></textarea>
+        </div>
+        <button class="btn-primary" id="bulkSaveBtn" onclick="adminBulkUploadToSheet()">${isTa ? '⚡ அனைத்தையும் ஒரே நேரத்தில் சேமி' : '⚡ Upload All Timings'}</button>
+
+        <!-- 2. SINGLE TIMING ADD (ஒற்றை நேரம் சேர்க்க) -->
+        <h4 style="margin:20px 0 8px; font-size:0.92rem; color:#38bdf8;">➕ ${isTa ? `ஒற்றை நேரம் சேர்க்க (${selectedDistrict})` : `Add Single Timing`}</h4>
+        <div class="form-group">
           <select id="adminOorSelect" class="form-control">${oorOptions}</select>
         </div>
         <div class="form-group">
-          <label>${isTa ? 'அல்லது புதிய ஊர் பெயர் (Optional)' : 'Or Type New Oor Name'}</label>
-          <input type="text" id="adminCustomOor" placeholder="${isTa ? 'பட்டியலில் இல்லாத ஊர் எனில் டைப் செய்க' : 'Type new stop if not in list'}" />
+          <input type="text" id="adminCustomOor" placeholder="${isTa ? 'அல்லது புதிய ஊர் பெயர்' : 'Or New Oor Name'}" />
         </div>
         <div class="form-group">
-          <label>${isTa ? 'பேருந்து வகை (Bus Type)' : 'Bus Type'}</label>
           <select id="adminBusType" class="form-control">
             <option value="Townbus">Townbus</option>
             <option value="Private Bus">Private Bus</option>
@@ -67,22 +83,13 @@ function renderAdminModule() {
           </select>
         </div>
         <div class="form-group">
-          <label>${isTa ? 'புறப்படும் நேரம் (Starting Time)' : 'Starting Time'}</label>
-          <input type="text" id="adminTimingInput" placeholder="உதா: 06:50 AM அல்லது 19:06 அல்லது Next Day" />
+          <input type="text" id="adminTimingInput" placeholder="உதா: 06:50 AM (To Salem)" />
         </div>
-        <button class="btn-primary" id="saveSheetBtn" onclick="adminAddToSheet()">${isTa ? 'Google Sheet-ல் சேமி' : 'Save to Google Sheet'}</button>
+        <button class="btn-primary" id="saveSheetBtn" onclick="adminAddToSheet()">${isTa ? 'Google Sheet-ல் சேமி' : 'Save Single Timing'}</button>
 
+        <!-- 3. SAVED TIMINGS LIST -->
         <h4 style="margin:18px 0 8px; font-size:0.9rem; color:#c4b5fd;">📋 ${isTa ? 'சேர்க்கப்பட்ட நேரங்கள்' : 'Saved Timings'} (${districtTimings.length})</h4>
         <div style="max-height:220px; overflow-y:auto;">${manageListHTML}</div>
-
-        <h4 style="margin:18px 0 8px; font-size:0.9rem; color:#a78bfa;">🖼️ ${isTa ? `மாவட்டப் படம் & தகவல் மாற்ற (${selectedDistrict})` : `Edit District Banner (${selectedDistrict})`}</h4>
-        <div class="form-group">
-          <input type="text" id="bannerImgUrl" placeholder="${isTa ? 'படத்தின் லிங்க் (Image URL)' : 'Image URL (https://...)'}" />
-        </div>
-        <div class="form-group">
-          <input type="text" id="bannerDescText" placeholder="${isTa ? 'மாவட்டச் சிறப்பு விளக்கம்' : 'District Description'}" />
-        </div>
-        <button class="btn-primary" onclick="adminSaveBanner()">${isTa ? 'படம் & தகவலைச் சேமி' : 'Save Banner'}</button>
       </div>
     </div>
   `;
@@ -108,6 +115,49 @@ function updateAdminSwitches() {
   applyGlobalSettings();
 }
 
+// மொத்தமாக Text-ஐப் பிரித்து Google Sheet-ல் ஏற்றும் ஃபங்ஷன்
+async function adminBulkUploadToSheet() {
+  const district = document.getElementById('districtSelect').value;
+  const customOor = document.getElementById('bulkCustomOor').value.trim();
+  const oor = customOor || document.getElementById('bulkOorSelect').value;
+  const destNote = document.getElementById('bulkDestination').value.trim();
+  const rawText = document.getElementById('bulkTextInput').value.trim();
+
+  if (!oor || !rawText) return alert('ஊர் மற்றும் நேரங்களின் பட்டியலை உள்ளிடவும்!');
+
+  const lines = rawText.split('\n').map(l => l.trim()).filter(l => l !== '');
+  const parsedRows = [];
+
+  lines.forEach(line => {
+    // பிராக்கெட்டில் பஸ் பெயர் இருந்தால் பிரிக்கும் (உதா: 3:25AM (BALAJI))
+    const match = line.match(/^(.*?)\((.*?)\)$/);
+    let timePart = line.replace('*', '').trim();
+    let busType = 'Townbus / Govt';
+
+    if (match) {
+      timePart = match[1].replace('*', '').trim();
+      busType = `Private Bus (${match[2].trim()})`;
+    }
+
+    const finalTiming = destNote ? `${timePart} (${destNote})` : timePart;
+    parsedRows.push([district, oor, busType, finalTiming]);
+  });
+
+  const btn = document.getElementById('bulkSaveBtn');
+  btn.textContent = `${parsedRows.length} நேரங்கள் ஏற்றப்படுகின்றன...`;
+  btn.disabled = true;
+
+  await fetch(SHEET_API_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    body: JSON.stringify({ action: 'bulkAdd', rows: parsedRows })
+  });
+
+  alert(`${parsedRows.length} பேருந்து நேரங்களும் வெற்றிகரமாகப் பிரிக்கப்பட்டு Google Sheet-ல் ஏற்றப்பட்டன!`);
+  document.getElementById('bulkTextInput').value = '';
+  setTimeout(syncBusSheet, 1500);
+}
+
 async function adminAddToSheet() {
   const district = document.getElementById('districtSelect').value;
   const customOor = document.getElementById('adminCustomOor').value.trim();
@@ -118,7 +168,7 @@ async function adminAddToSheet() {
   if (!oor || !timing) return alert('ஊர் மற்றும் நேரத்தை உள்ளிடவும்!');
 
   const btn = document.getElementById('saveSheetBtn');
-  btn.textContent = 'சேமிக்கிறது... (Saving...)';
+  btn.textContent = 'சேமிக்கிறது...';
   btn.disabled = true;
 
   await fetch(SHEET_API_URL, {
@@ -127,7 +177,7 @@ async function adminAddToSheet() {
     body: JSON.stringify({ action: 'add', district, oor, busType, timing })
   });
 
-  alert('வெற்றிகரமாக Google Sheet & ஆப்பில் சேமிக்கப்பட்டது!');
+  alert('வெற்றிகரமாக Google Sheet-ல் சேமிக்கப்பட்டது!');
   setTimeout(syncBusSheet, 1500);
 }
 
@@ -139,21 +189,4 @@ async function adminDeleteFromSheet(row) {
     body: JSON.stringify({ action: 'delete', row })
   });
   setTimeout(syncBusSheet, 1500);
-}
-
-function adminSaveBanner() {
-  const district = document.getElementById('districtSelect').value;
-  const img = document.getElementById('bannerImgUrl').value.trim();
-  const desc = document.getElementById('bannerDescText').value.trim();
-
-  if (!img && !desc) return alert('படத்தின் லிங்க் அல்லது விளக்கத்தை உள்ளிடவும்!');
-
-  let banners = JSON.parse(localStorage.getItem('districtBanners')) || {};
-  banners[district] = {
-    img: img || (banners[district]?.img || 'https://images.unsplash.com/photo-1582510003544-4d00b7f74220?auto=format&fit=crop&w=600&q=80'),
-    desc: desc || (banners[district]?.desc || '')
-  };
-  localStorage.setItem('districtBanners', JSON.stringify(banners));
-  alert(`${district} மாவட்ட பேனர் அப்டேட் செய்யப்பட்டது!`);
-  if (typeof renderBusModule === 'function') renderBusModule();
 }
