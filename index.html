@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Townbus & Local App</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#14092a" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header>
+    <div class="top-row">
+      <div class="brand">🚌 <span data-ta="டவுன்பஸ் & உள்ளூர் சேவை" data-en="Townbus & Local">டவுன்பஸ் & உள்ளூர் சேவை</span></div>
+      <button class="lang-btn" onclick="toggleLanguage()" id="langBtn">தமிழ் / EN</button>
+    </div>
+    <div class="sub-row">
+      <select class="district-select" id="districtSelect" onchange="onDistrictChange()">
+        <option value="Theni">📍 தேனி / Theni</option>
+        <option value="Madurai">📍 மதுரை / Madurai</option>
+        <option value="Chennai">📍 சென்னை / Chennai</option>
+      </select>
+      <button class="install-btn" id="installBtn" onclick="installApp()">⬇️ Install App</button>
+    </div>
+  </header>
+
+  <!-- DYNAMIC MODULE CONTAINERS (ஒவ்வொரு பட்டனின் உள்ளடக்கமும் தனித்தனி JS கோப்பிலிருந்து இங்கே வரும்) -->
+  <div class="container">
+    <section id="tab-bus" class="tab-section active"></section>
+    <section id="tab-shop" class="tab-section"></section>
+    <section id="tab-info" class="tab-section"></section>
+    <section id="tab-services" class="tab-section"></section>
+    <section id="tab-more" class="tab-section"></section>
+  </div>
+
+  <!-- BOTTOM 5-TAB NAVIGATION -->
+  <nav class="bottom-nav">
+    <div class="nav-item active" onclick="switchTab('bus', this)">
+      <span>🚌</span><div data-ta="பேருந்து" data-en="Bus">பேருந்து</div>
+    </div>
+    <div class="nav-item hidden-slot" id="navShop" onclick="switchTab('shop', this)">
+      <span>🛒</span><div data-ta="கடை" data-en="Shop">கடை</div>
+    </div>
+    <div class="nav-item" onclick="switchTab('info', this)">
+      <span>ℹ️</span><div data-ta="தகவல்" data-en="Info">தகவல்</div>
+    </div>
+    <div class="nav-item" onclick="switchTab('services', this)">
+      <span>⚙️</span><div data-ta="சேவைகள்" data-en="Services">சேவைகள்</div>
+    </div>
+    <div class="nav-item" onclick="switchTab('more', this)">
+      <span>☰</span><div data-ta="மேலும்" data-en="More">மேலும்</div>
+    </div>
+  </nav>
+
+  <!-- தனித்தனி கோப்புகள் இணைப்பு -->
+  <script src="modules/config.js"></script>
+  <script src="modules/bus.js"></script>
+  <script src="modules/shop.js"></script>
+  <script src="modules/info.js"></script>
+  <script src="modules/services.js"></script>
+  <script src="modules/admin.js"></script>
+</body>
+</html>
