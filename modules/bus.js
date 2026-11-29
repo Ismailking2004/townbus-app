@@ -1,6 +1,6 @@
-// இங்கே உங்கள் Google Apps Script Web App URL-ஐ ஒட்டவும்
 const SHEET_API_URL = "https://script.google.com/macros/s/AKfycbzBYFU_LeYQa_Fd5TksBlCw2J3eSnHgnenG8pCp3J9NuIhBwERcyNaGMaPm4hruQ_NGFA/exec";
 let liveBusList = [];
+let searchMode = 'onlyStart'; // 'onlyStart' அல்லது 'fromTo'
 
 async function syncBusSheet() {
   try {
@@ -14,6 +14,11 @@ async function syncBusSheet() {
   if (typeof renderAdminModule === 'function') renderAdminModule();
 }
 
+function setBusSearchMode(mode) {
+  searchMode = mode;
+  renderBusModule();
+}
+
 function renderBusModule() {
   const container = document.getElementById('tab-bus');
   if (!container) return;
@@ -22,75 +27,135 @@ function renderBusModule() {
   localStorage.setItem('selectedDistrict', selectedDistrict);
 
   const baseOors = typeof getDistrictStops === 'function' ? getDistrictStops(selectedDistrict) : [];
-  const sheetOors = liveBusList
+  const sheetFromOors = liveBusList
     .filter(b => b.district.toLowerCase() === selectedDistrict.toLowerCase())
-    .map(b => b.oor);
-  const allOors = [...new Set([...baseOors, ...sheetOors])];
+    .map(b => b.fromOor);
+  const sheetToOors = liveBusList
+    .filter(b => b.district.toLowerCase() === selectedDistrict.toLowerCase() && b.toOor)
+    .map(b => b.toOor);
 
-  const oorOptions = allOors.map(o => `<option value="${o}">${o}</option>`).join('');
+  const allFromOors = [...new Set([...baseOors, ...sheetFromOors])];
+  const allToOors = [...new Set([...baseOors, ...sheetToOors])];
 
-  container.innerHTML = `
-    <div class="glass-card">
+  const fromOptions = allFromOors.map(o => `<option value="${o}">${o}</option>`).join('');
+  const toOptions = allToOors.map(o => `<option value="${o}">${o}</option>`).join('');
+
+  const tab1Style = searchMode === 'onlyStart'
+    ? 'background:var(--infinity-grad); color:#fff; border:none; box-shadow:0 0 12px rgba(236,72,153,0.5);'
+    : 'background:rgba(255,255,255,0.08); color:#c4b5fd; border:1px solid rgba(255,255,255,0.15);';
+
+  const tab2Style = searchMode === 'fromTo'
+    ? 'background:var(--infinity-grad); color:#fff; border:none; box-shadow:0 0 12px rgba(236,72,153,0.5);'
+    : 'background:rgba(255,255,255,0.08); color:#c4b5fd; border:1px solid rgba(255,255,255,0.15);';
+
+  const inputBoxesHTML = searchMode === 'onlyStart'
+    ? `
       <div class="form-group">
-        <label>${isTa ? 'ஊர் / பஸ் ஸ்டாண்ட் (Oor / Bus Stop)' : 'Select Oor / Bus Stop'}</label>
-        <select id="userOorSelect" class="form-control" onchange="showOnlyTimings()">
-          <option value="">${isTa ? '-- ஊரைத் தேர்ந்தெடுக்கவும் --' : '-- Select Oor / Stop --'}</option>
-          ${oorOptions}
+        <label style="font-size:0.92rem;">${isTa ? 'புறப்படும் ஊர்' : 'Starting Town / Stop'}</label>
+        <select id="fromOorSelect" class="form-control" style="padding:14px; font-size:1rem;">
+          <option value="">${isTa ? '-- புறப்படும் ஊரைத் தேர்ந்தெடுக்கவும் --' : '-- Select Starting Town --'}</option>
+          ${fromOptions}
         </select>
       </div>
+    `
+    : `
+      <div style="display:flex; gap:10px; margin-bottom:14px;">
+        <div style="flex:1;">
+          <label style="font-size:0.88rem;">${isTa ? 'புறப்படும் இடம் (From)' : 'From'}</label>
+          <select id="fromOorSelect" class="form-control" style="padding:13px 10px; font-size:0.95rem;">
+            <option value="">${isTa ? 'புறப்படும் ஊர்' : 'Select From'}</option>
+            ${fromOptions}
+          </select>
+        </div>
+        <div style="flex:1;">
+          <label style="font-size:0.88rem;">${isTa ? 'சேரும் இடம் (To)' : 'To'}</label>
+          <select id="toOorSelect" class="form-control" style="padding:13px 10px; font-size:0.95rem;">
+            <option value="">${isTa ? 'சேரும் ஊர்' : 'Select To'}</option>
+            ${toOptions}
+          </select>
+        </div>
+      </div>
+    `;
+
+  container.innerHTML = `
+    <div class="glass-card" style="padding:18px;">
+      <!-- இரண்டு ஆப்ஷன் பாக்ஸ்கள் (Mode Selector) -->
+      <div style="display:flex; gap:8px; margin-bottom:16px;">
+        <button onclick="setBusSearchMode('onlyStart')" style="flex:1; padding:11px 8px; border-radius:12px; font-size:0.82rem; font-weight:600; cursor:pointer; ${tab1Style}">
+          🕒 ${isTa ? 'புறப்படும் நேரம் மட்டும்' : 'Starting Time Only'}
+        </button>
+        <button onclick="setBusSearchMode('fromTo')" style="flex:1; padding:11px 8px; border-radius:12px; font-size:0.82rem; font-weight:600; cursor:pointer; ${tab2Style}">
+          ⇄ ${isTa ? 'புறப்படும் & சேரும் இடம்' : 'From → To Route'}
+        </button>
+      </div>
+
+      ${inputBoxesHTML}
+
+      <button class="btn-primary" style="padding:14px; font-size:1.05rem;" onclick="executeBusSearch()">
+        🔍 ${isTa ? 'தேடு' : 'Search'}
+      </button>
     </div>
 
+    <!-- ஒன்லி பஸ் டைமிங் அட்டவணை (No Booking) -->
     <div class="glass-card" id="onlyTimingCard" style="display:none;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3 style="font-size:1rem; color:#f472b6;">🕒 ${isTa ? 'புறப்படும் நேரங்கள்' : 'Bus Stop Starting Timings'}</h3>
+        <h3 style="font-size:1rem; color:#f472b6;">🕒 ${isTa ? 'பேருந்து நேரங்கள்' : 'Bus Timings'}</h3>
         <button class="lang-btn" onclick="syncBusSheet()">🔄 Refresh</button>
       </div>
-
-      <div style="display:flex; justify-content:space-between; padding:8px 12px; background:rgba(255,255,255,0.1); border-radius:10px; font-size:0.82rem; font-weight:600; color:#c4b5fd;">
-        <span>${isTa ? 'பேருந்து வகை (Bus Type)' : 'Bus Type'}</span>
-        <span>${isTa ? 'ஸ்டார்டிங் டைம் (Starting Time)' : 'Starting Time'}</span>
-      </div>
-
       <div id="timingRowsContainer"></div>
     </div>
 
+    <!-- மாவட்டப் படம் & தகவல் -->
     <div class="glass-card banner-card">
-      <span class="badge">${tamilNaduData[selectedDistrict]?.ta || selectedDistrict} ${isTa ? 'மாவட்டம்' : 'District'}</span>
+      <span class="badge">${isTa ? `${tamilNaduData[selectedDistrict]?.ta || selectedDistrict} மாவட்டம்` : `${selectedDistrict} District`}</span>
       <img src="${(JSON.parse(localStorage.getItem('districtBanners'))?.[selectedDistrict]?.img) || 'https://images.unsplash.com/photo-1582510003544-4d00b7f74220?auto=format&fit=crop&w=600&q=80'}" alt="District" />
       <p style="font-size:0.83rem; color:#e9d5ff; line-height:1.5;">
-        ${(JSON.parse(localStorage.getItem('districtBanners'))?.[selectedDistrict]?.desc) || (isTa ? 'மாவட்டம் மற்றும் ஊரைத் தேர்ந்தெடுத்தால் பேருந்து புறப்படும் நேரங்கள் உடனுக்குடன் காட்டப்படும்.' : 'Select District and Oor to view instant bus stop starting timings.')}
+        ${(JSON.parse(localStorage.getItem('districtBanners'))?.[selectedDistrict]?.desc) || (isTa ? 'மேலே உள்ள இரண்டு ஆப்ஷன்களில் ஒன்றைத் தேர்ந்தெடுத்து பேருந்து நேரங்களை உடனுக்குடன் அறிந்து கொள்ளுங்கள்.' : 'Choose a search option above to view instant bus timings.')}
       </p>
     </div>
   `;
 }
 
-function showOnlyTimings() {
+function executeBusSearch() {
   const isTa = currentLang === 'ta';
   const selectedDistrict = document.getElementById('districtSelect').value;
-  const selectedOor = document.getElementById('userOorSelect').value;
-  const card = document.getElementById('onlyTimingCard');
-  const rowsEl = document.getElementById('timingRowsContainer');
+  const fromVal = document.getElementById('fromOorSelect')?.value || '';
+  const toVal = searchMode === 'fromTo' ? (document.getElementById('toOorSelect')?.value || '') : '';
 
-  if (!selectedOor) {
-    card.style.display = 'none';
+  if (!fromVal) {
+    alert(isTa ? 'புறப்படும் ஊரைத் தேர்ந்தெடுக்கவும்!' : 'Please select Starting Town!');
     return;
   }
 
-  const matched = liveBusList.filter(b =>
-    b.district.toLowerCase() === selectedDistrict.toLowerCase() &&
-    b.oor.toLowerCase() === selectedOor.toLowerCase()
-  );
+  if (searchMode === 'fromTo' && !toVal) {
+    alert(isTa ? 'சேரும் ஊரையும் தேர்ந்தெடுக்கவும்!' : 'Please select Destination Town!');
+    return;
+  }
 
+  const matched = liveBusList.filter(b => {
+    const distMatch = b.district.toLowerCase() === selectedDistrict.toLowerCase();
+    const fromMatch = b.fromOor.toLowerCase() === fromVal.toLowerCase();
+    if (searchMode === 'onlyStart') {
+      return distMatch && fromMatch;
+    } else {
+      return distMatch && fromMatch && b.toOor.toLowerCase() === toVal.toLowerCase();
+    }
+  });
+
+  const card = document.getElementById('onlyTimingCard');
+  const rowsEl = document.getElementById('timingRowsContainer');
   card.style.display = 'block';
+
   if (matched.length === 0) {
-    rowsEl.innerHTML = `<p style="font-size:0.85rem; color:#c4b5fd; padding:12px 4px;">${isTa ? 'இந்த ஊருக்கு இன்னும் நேரம் சேர்க்கப்படவில்லை.' : 'No timings added for this stop yet.'}</p>`;
+    rowsEl.innerHTML = `<p style="font-size:0.86rem; color:#c4b5fd; padding:10px 4px;">${isTa ? 'இந்த வழித்தடத்திற்கு இன்னும் நேரங்கள் சேர்க்கப்படவில்லை.' : 'No timings added for this selection yet.'}</p>`;
     return;
   }
 
   rowsEl.innerHTML = matched.map(item => `
-    <div class="list-item" style="margin-top:8px; padding:12px;">
+    <div class="list-item" style="margin-top:8px; padding:13px;">
       <div class="list-info">
         <h4 style="font-size:0.95rem; color:#fff;">🚌 ${item.busType}</h4>
+        ${item.toOor ? `<p style="font-size:0.78rem; color:#c4b5fd;">${item.fromOor} → ${item.toOor}</p>` : ''}
       </div>
       <div style="font-size:1.05rem; font-weight:700; color:#38bdf8;">
         ${item.timing}
