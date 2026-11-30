@@ -18,7 +18,7 @@ function renderAdminModule() {
         <div class="list-item" style="padding:8px 10px;">
           <div class="list-info">
             <h4 style="font-size:0.85rem;">${b.fromOor} ${b.toOor ? '→ ' + b.toOor : ''}</h4>
-            <p style="font-size:0.78rem; color:#38bdf8;">${b.busType} • 🕒 ${b.timing}</p>
+            <p style="font-size:0.78rem; color:#38bdf8;">${b.busType} • 🕒 ${(b.timings || [b.timing]).join(', ')}</p>
           </div>
           <button class="action-btn" style="background:#dc2626; padding:5px 9px;" onclick="adminDeleteFromSheet(${b.row})">🗑️</button>
         </div>
@@ -48,7 +48,6 @@ function renderAdminModule() {
           </label>
         </div>
 
-        <!-- BULK PASTE UPLOAD -->
         <h4 style="margin:16px 0 8px; font-size:0.95rem; color:#34d399;">⚡ ${isTa ? `மொத்தமாக நேரங்களை ஏற்ற (${selectedDistrict})` : `Bulk Paste Timings (${selectedDistrict})`}</h4>
         <div class="form-group">
           <label>${isTa ? 'புறப்படும் ஊர் (From)' : 'From Oor'}</label>
@@ -62,12 +61,20 @@ function renderAdminModule() {
           <input type="text" id="bulkToOor" placeholder="${isTa ? 'உதா: Salem (காலியாகவும் விடலாம்)' : 'e.g. Salem (Optional)'}" />
         </div>
         <div class="form-group">
-          <label>${isTa ? 'நேரங்களை இங்கே Paste செய்யவும்:' : 'Paste All Timings Here:'}</label>
-          <textarea id="bulkTextInput" rows="5" style="width:100%; padding:10px; border-radius:12px; background:rgba(13,6,31,0.75); color:#fff; border:1px solid rgba(255,255,255,0.2);" placeholder="3:25AM (BALAJI)&#10;4:50AM (SLR)&#10;6:10AM"></textarea>
+          <label>${isTa ? 'பேருந்து வகை (Bus Type)' : 'Bus Type'}</label>
+          <select id="bulkBusType" class="form-control">
+            <option value="வெற்றிப் பயணம்">வெற்றிப் பயணம் (Vetri Payanam)</option>
+            <option value="Townbus / Govt">நகரப் பேருந்து / அரசு (Townbus / Govt)</option>
+            <option value="Private Bus">தனியார் பேருந்து (Private Bus)</option>
+            <option value="Express / SETC">விரைவு / SETC (Express / SETC)</option>
+          </select>
         </div>
-        <button class="btn-primary" id="bulkSaveBtn" onclick="adminBulkUploadToSheet()">${isTa ? '⚡ அனைத்தையும் சேமி' : '⚡ Upload All Timings'}</button>
+        <div class="form-group">
+          <label>${isTa ? 'நேரங்களை இங்கே Paste செய்யவும்:' : 'Paste All Timings Here:'}</label>
+          <textarea id="bulkTextInput" rows="5" style="width:100%; padding:10px; border-radius:12px; background:rgba(13,6,31,0.75); color:#fff; border:1px solid rgba(255,255,255,0.2);" placeholder="03:25 AM, 04:50 AM, 09:05 AM&#10;12:50 PM, 01:30 PM"></textarea>
+        </div>
+        <button class="btn-primary" id="bulkSaveBtn" onclick="adminBulkUploadToSheet()">${isTa ? '⚡ ஒரே வரிசையாகச் சேமி' : '⚡ Upload All Timings'}</button>
 
-        <!-- SINGLE TIMING ADD -->
         <h4 style="margin:20px 0 8px; font-size:0.92rem; color:#38bdf8;">➕ ${isTa ? 'ஒற்றை நேரம் சேர்க்க' : 'Add Single Timing'}</h4>
         <div class="form-group">
           <input type="text" id="adminFromOor" placeholder="${isTa ? 'புறப்படும் ஊர் (From)' : 'From Oor'}" />
@@ -77,10 +84,10 @@ function renderAdminModule() {
         </div>
         <div class="form-group">
           <select id="adminBusType" class="form-control">
-            <option value="Townbus">Townbus</option>
+            <option value="வெற்றிப் பயணம்">வெற்றிப் பயணம்</option>
+            <option value="Townbus / Govt">Townbus / Govt</option>
             <option value="Private Bus">Private Bus</option>
-            <option value="Express">Express</option>
-            <option value="SETC">SETC</option>
+            <option value="Express / SETC">Express / SETC</option>
           </select>
         </div>
         <div class="form-group">
@@ -88,7 +95,7 @@ function renderAdminModule() {
         </div>
         <button class="btn-primary" id="saveSheetBtn" onclick="adminAddToSheet()">${isTa ? 'Google Sheet-ல் சேமி' : 'Save Single Timing'}</button>
 
-        <h4 style="margin:18px 0 8px; font-size:0.9rem; color:#c4b5fd;">📋 ${isTa ? 'சேர்க்கப்பட்ட நேரங்கள்' : 'Saved Timings'} (${districtTimings.length})</h4>
+        <h4 style="margin:18px 0 8px; font-size:0.95rem; color:#c4b5fd;">📋 ${isTa ? 'சேர்க்கப்பட்ட நேரங்கள்' : 'Saved Timings'} (${districtTimings.length})</h4>
         <div style="max-height:220px; overflow-y:auto;">${manageListHTML}</div>
       </div>
     </div>
@@ -120,37 +127,32 @@ async function adminBulkUploadToSheet() {
   const customFrom = document.getElementById('bulkCustomFrom').value.trim();
   const fromOor = customFrom || document.getElementById('bulkFromSelect').value;
   const toOor = document.getElementById('bulkToOor').value.trim();
+  const busType = document.getElementById('bulkBusType').value;
   const rawText = document.getElementById('bulkTextInput').value.trim();
 
   if (!fromOor || !rawText) return alert('புறப்படும் ஊர் மற்றும் நேரங்களின் பட்டியலை உள்ளிடவும்!');
 
-  const lines = rawText.split('\n').map(l => l.trim()).filter(l => l !== '');
-  const parsedRows = [];
-
-  lines.forEach(line => {
-    const match = line.match(/^(.*?)\((.*?)\)$/);
-    let timePart = line.replace('*', '').trim();
-    let busType = 'Townbus / Govt';
-
-    if (match) {
-      timePart = match[1].replace('*', '').trim();
-      busType = `Private Bus (${match[2].trim()})`;
-    }
-
-    parsedRows.push([district, fromOor, toOor, busType, timePart]);
-  });
+  const lines = rawText.split(/[\n,]/).map(l => l.trim()).filter(l => l !== '');
+  if (lines.length === 0) return alert('நேரங்கள் எதுவும் கிடைக்கவில்லை!');
 
   const btn = document.getElementById('bulkSaveBtn');
-  btn.textContent = `${parsedRows.length} நேரங்கள் ஏற்றப்படுகின்றன...`;
+  btn.textContent = 'ஏற்றப்படுகிறது...';
   btn.disabled = true;
 
   await fetch(SHEET_API_URL, {
     method: 'POST',
     mode: 'no-cors',
-    body: JSON.stringify({ action: 'bulkAdd', rows: parsedRows })
+    body: JSON.stringify({
+      action: 'add',
+      district,
+      fromOor,
+      toOor,
+      busType,
+      timing: lines.join(', ')
+    })
   });
 
-  alert(`${parsedRows.length} பேருந்து நேரங்களும் Google Sheet-ல் ஏற்றப்பட்டன!`);
+  alert('வெற்றிகரமாக Google Sheet-ல் ஏற்றப்பட்டது!');
   document.getElementById('bulkTextInput').value = '';
   setTimeout(syncBusSheet, 1500);
 }
