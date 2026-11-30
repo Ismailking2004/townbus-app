@@ -43,7 +43,6 @@ function getDistrictStops(districtEn) {
   return tamilNaduData[districtEn] ? tamilNaduData[districtEn].stops : [];
 }
 
-// ஆப் எந்த மொழியில் உள்ளதோ அந்த ஒரு மொழியில் மட்டும் மாவட்டப் பெயரை நிரப்பும்
 function loadAllDistricts() {
   const select = document.getElementById('districtSelect');
   if (!select) return;
@@ -55,7 +54,7 @@ function loadAllDistricts() {
     const opt = document.createElement('option');
     opt.value = distEn;
     opt.textContent = lang === 'ta' 
-      ? `📍 ${tamilNaduData[distEn].ta} மாவட்டம்` 
+      ? `📍 ${tamilNaduData[distEn].ta} / ${distEn}` 
       : `📍 ${distEn} District`;
     if (distEn === savedDistrict) opt.selected = true;
     select.appendChild(opt);
