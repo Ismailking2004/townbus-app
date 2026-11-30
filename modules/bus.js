@@ -1,4 +1,3 @@
-// இங்கே உங்கள் Google Apps Script Web App URL-ஐ ஒட்டவும்
 const SHEET_API_URL = "https://script.google.com/macros/s/AKfycbx1J2adrzPbZzukDBwIBCkVu7R36hzUnshz0oyj7K58VM9whQb2bDeqXJZRSN7-lr77vA/exec";
 let liveBusList = [];
 let searchMode = 'onlyStart';
@@ -40,7 +39,6 @@ function goBackToSearch() {
   renderBusModule();
 }
 
-// எந்த நேரத்தையும் (14:30, 17:05, 06:50 AM) சுத்தமான 12-மணி AM/PM வடிவத்திற்கு மாற்றும் ஃபங்ஷன்
 function parseAndFormatAMPM(rawTimeStr) {
   let clean = String(rawTimeStr || '').trim();
   let match = clean.match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
@@ -66,7 +64,6 @@ function parseAndFormatAMPM(rawTimeStr) {
     compVal: hr24 * 60 + min
   };
 }
-
 
 function renderBusModule() {
   const container = document.getElementById('tab-bus');
@@ -217,7 +214,6 @@ function renderBusResultsPage(isTa) {
     ? expandedTimes
     : expandedTimes.filter(t => t.compVal >= nowCompVal);
 
-  // ஒரே Dropdown மூலம் பேருந்து வகையை வடிகட்டுதல்
   if (busTypeFilter !== 'all') {
     filteredTimes = filteredTimes.filter(t => {
       const bt = t.busType.toLowerCase();
@@ -249,7 +245,6 @@ function renderBusResultsPage(isTa) {
       `).join('');
 
   container.innerHTML = `
-    <!-- மேல் பார்: பின்செல் + வழித்தடம் -->
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
       <button class="lang-btn" onclick="goBackToSearch()" style="padding:7px 12px; font-size:0.85rem;">← ${isTa ? 'பின்செல்' : 'Back'}</button>
       <span style="font-size:0.92rem; font-weight:700; color:#fff;">${routeSummary}</span>
@@ -258,7 +253,6 @@ function renderBusResultsPage(isTa) {
       </button>
     </div>
 
-    <!-- ஒரே வார்த்தையில் கிளிக் செய்து மாற்றும் பஸ் வகை Dropdown -->
     <div style="margin-bottom:12px;">
       <select onchange="changeBusTypeFilter(this.value)" class="form-control" style="padding:10px 12px; font-size:0.88rem; font-weight:600; border-radius:12px; background:rgba(255,255,255,0.1); color:#fff; border:1px solid rgba(244,114,182,0.5);">
         <option value="all" ${busTypeFilter === 'all' ? 'selected' : ''}>🚌 ${isTa ? 'அனைத்தும் (All Buses)' : 'All Buses'}</option>
@@ -274,4 +268,3 @@ function renderBusResultsPage(isTa) {
 }
 
 window.addEventListener('DOMContentLoaded', syncBusSheet);
-                                                                                                                                           
