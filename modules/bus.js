@@ -43,36 +43,30 @@ function goBackToSearch() {
 // எந்த நேரத்தையும் (14:30, 17:05, 06:50 AM) சுத்தமான 12-மணி AM/PM வடிவத்திற்கு மாற்றும் ஃபங்ஷன்
 function parseAndFormatAMPM(rawTimeStr) {
   let clean = String(rawTimeStr || '').trim();
-  let lower = clean.toLowerCase();
-  let hasAM = lower.includes('am');
-  let hasPM = lower.includes('pm');
+  let match = clean.match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
 
-  let numPart = clean.replace(/[^0-9:]/g, '');
-  let parts = numPart.split(':');
-  let hr = parseInt(parts[0], 10);
-  let min = parseInt(parts[1], 10) || 0;
-
-  if (isNaN(hr)) {
+  if (!match) {
     return { display: clean, compVal: 9999 };
   }
 
-  let hr24 = hr;
-  if (hasPM && hr < 12) hr24 = hr + 12;
-  else if (hasAM && hr === 12) hr24 = 0;
+  let hr = parseInt(match[1], 10);
+  let min = parseInt(match[2], 10) || 0;
+  let periodRaw = (match[3] || '').toLowerCase();
 
-  // 12-மணி AM/PM வடிவத்திற்கு மாற்றுதல்
+  let hr24 = hr;
+  if (periodRaw === 'pm' && hr < 12) hr24 = hr + 12;
+  else if (periodRaw === 'am' && hr === 12) hr24 = 0;
+
   let period = hr24 >= 12 ? 'PM' : 'AM';
   let hr12 = hr24 % 12;
   if (hr12 === 0) hr12 = 12;
 
-  let formattedHr = String(hr12).padStart(2, '0');
-  let formattedMin = String(min).padStart(2, '0');
-
   return {
-    display: `${formattedHr}:${formattedMin} ${period}`,
+    display: `${String(hr12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${period}`,
     compVal: hr24 * 60 + min
   };
 }
+
 
 function renderBusModule() {
   const container = document.getElementById('tab-bus');
