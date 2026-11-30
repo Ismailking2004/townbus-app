@@ -25,8 +25,8 @@ function setBusSearchMode(mode) {
   renderBusModule();
 }
 
-function changeBusTypeFilter(filter) {
-  busTypeFilter = filter;
+function changeBusTypeFilter(val) {
+  busTypeFilter = val;
   renderBusModule();
 }
 
@@ -38,6 +38,40 @@ function toggleFullDayFilter() {
 function goBackToSearch() {
   resultsActive = false;
   renderBusModule();
+}
+
+// எந்த நேரத்தையும் (14:30, 17:05, 06:50 AM) சுத்தமான 12-மணி AM/PM வடிவத்திற்கு மாற்றும் ஃபங்ஷன்
+function parseAndFormatAMPM(rawTimeStr) {
+  let clean = String(rawTimeStr || '').trim();
+  let lower = clean.toLowerCase();
+  let hasAM = lower.includes('am');
+  let hasPM = lower.includes('pm');
+
+  let numPart = clean.replace(/[^0-9:]/g, '');
+  let parts = numPart.split(':');
+  let hr = parseInt(parts[0], 10);
+  let min = parseInt(parts[1], 10) || 0;
+
+  if (isNaN(hr)) {
+    return { display: clean, compVal: 9999 };
+  }
+
+  let hr24 = hr;
+  if (hasPM && hr < 12) hr24 = hr + 12;
+  else if (hasAM && hr === 12) hr24 = 0;
+
+  // 12-மணி AM/PM வடிவத்திற்கு மாற்றுதல்
+  let period = hr24 >= 12 ? 'PM' : 'AM';
+  let hr12 = hr24 % 12;
+  if (hr12 === 0) hr12 = 12;
+
+  let formattedHr = String(hr12).padStart(2, '0');
+  let formattedMin = String(min).padStart(2, '0');
+
+  return {
+    display: `${formattedHr}:${formattedMin} ${period}`,
+    compVal: hr24 * 60 + min
+  };
 }
 
 function renderBusModule() {
@@ -172,26 +206,13 @@ function renderBusResultsPage(isTa) {
   matchedList.forEach(item => {
     const timesArr = item.timings || (item.timing ? [item.timing] : []);
     timesArr.forEach(tStr => {
-      let isAM = tStr.toLowerCase().includes('am');
-      let isPM = tStr.toLowerCase().includes('pm');
-      let timeOnly = tStr.replace(/[^0-9:]/g, '');
-      let [hrStr, minStr] = timeOnly.split(':');
-      let hr = parseInt(hrStr, 10);
-      let min = parseInt(minStr, 10) || 0;
-
-      if (!isNaN(hr)) {
-        if (isPM && hr < 12) hr += 12;
-        if (isAM && hr === 12) hr = 0;
-      } else {
-        hr = 24;
-      }
-
+      const parsed = parseAndFormatAMPM(tStr);
       expandedTimes.push({
-        origStr: tStr,
+        origStr: parsed.display,
         busType: item.busType,
         fromOor: item.fromOor,
         toOor: item.toOor || (isTa ? 'பல்வேறு ஊர்கள்' : 'Various Towns'),
-        compVal: hr * 60 + min
+        compVal: parsed.compVal
       });
     });
   });
@@ -202,24 +223,17 @@ function renderBusResultsPage(isTa) {
     ? expandedTimes
     : expandedTimes.filter(t => t.compVal >= nowCompVal);
 
-  if (busTypeFilter === 'govt') {
-    filteredTimes = filteredTimes.filter(t =>
-      t.busType.toLowerCase().includes('govt') ||
-      t.busType.toLowerCase().includes('setc') ||
-      t.busType.toLowerCase().includes('express') ||
-      t.busType.toLowerCase().includes('townbus')
-    );
-  } else if (busTypeFilter === 'private') {
-    filteredTimes = filteredTimes.filter(t =>
-      t.busType.toLowerCase().includes('private') ||
-      t.busType.toLowerCase().includes('வெற்றி') ||
-      t.busType.toLowerCase().includes('vetri')
-    );
+  // ஒரே Dropdown மூலம் பேருந்து வகையை வடிகட்டுதல்
+  if (busTypeFilter !== 'all') {
+    filteredTimes = filteredTimes.filter(t => {
+      const bt = t.busType.toLowerCase();
+      if (busTypeFilter === 'govt') return bt.includes('govt') || bt.includes('townbus');
+      if (busTypeFilter === 'setc') return bt.includes('setc') || bt.includes('express');
+      if (busTypeFilter === 'private') return bt.includes('private');
+      if (busTypeFilter === 'vetri') return bt.includes('வெற்றி') || bt.includes('vetri');
+      return true;
+    });
   }
-
-  const fAllStyle = busTypeFilter === 'all' ? 'background:rgba(236,72,153,0.35); border-color:#f472b6; color:#fff;' : 'background:rgba(255,255,255,0.06); color:#c4b5fd;';
-  const fGovtStyle = busTypeFilter === 'govt' ? 'background:rgba(56,189,248,0.35); border-color:#38bdf8; color:#fff;' : 'background:rgba(255,255,255,0.06); color:#c4b5fd;';
-  const fPrivStyle = busTypeFilter === 'private' ? 'background:rgba(168,85,247,0.35); border-color:#a855f7; color:#fff;' : 'background:rgba(255,255,255,0.06); color:#c4b5fd;';
 
   const routeSummary = searchMode === 'fromTo' ? `${savedFromVal} → ${savedToVal}` : `${savedFromVal}`;
 
@@ -241,7 +255,8 @@ function renderBusResultsPage(isTa) {
       `).join('');
 
   container.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+    <!-- மேல் பார்: பின்செல் + வழித்தடம் -->
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
       <button class="lang-btn" onclick="goBackToSearch()" style="padding:7px 12px; font-size:0.85rem;">← ${isTa ? 'பின்செல்' : 'Back'}</button>
       <span style="font-size:0.92rem; font-weight:700; color:#fff;">${routeSummary}</span>
       <button class="lang-btn" onclick="toggleFullDayFilter()" style="padding:6px 10px; font-size:0.75rem;">
@@ -249,16 +264,15 @@ function renderBusResultsPage(isTa) {
       </button>
     </div>
 
-    <div style="display:flex; gap:6px; margin-bottom:14px;">
-      <button onclick="changeBusTypeFilter('all')" style="flex:1; border-radius:10px; padding:8px 4px; font-size:0.78rem; font-weight:600; cursor:pointer; border:1px solid transparent; ${fAllStyle}">
-        ${isTa ? 'அனைத்தும்' : 'All'}
-      </button>
-      <button onclick="changeBusTypeFilter('govt')" style="flex:1; border-radius:10px; padding:8px 4px; font-size:0.78rem; font-weight:600; cursor:pointer; border:1px solid transparent; ${fGovtStyle}">
-        ${isTa ? 'அரசு / SETC' : 'Govt / SETC'}
-      </button>
-      <button onclick="changeBusTypeFilter('private')" style="flex:1; border-radius:10px; padding:8px 4px; font-size:0.78rem; font-weight:600; cursor:pointer; border:1px solid transparent; ${fPrivStyle}">
-        ${isTa ? 'தனியார் / வெற்றி' : 'Private / Vetri'}
-      </button>
+    <!-- ஒரே வார்த்தையில் கிளிக் செய்து மாற்றும் பஸ் வகை Dropdown -->
+    <div style="margin-bottom:12px;">
+      <select onchange="changeBusTypeFilter(this.value)" class="form-control" style="padding:10px 12px; font-size:0.88rem; font-weight:600; border-radius:12px; background:rgba(255,255,255,0.1); color:#fff; border:1px solid rgba(244,114,182,0.5);">
+        <option value="all" ${busTypeFilter === 'all' ? 'selected' : ''}>🚌 ${isTa ? 'அனைத்தும் (All Buses)' : 'All Buses'}</option>
+        <option value="govt" ${busTypeFilter === 'govt' ? 'selected' : ''}>🏢 ${isTa ? 'அரசுப் பேருந்து (Govt / Townbus)' : 'Govt / Townbus'}</option>
+        <option value="setc" ${busTypeFilter === 'setc' ? 'selected' : ''}>⚡ ${isTa ? 'விரைவு / SETC' : 'Express / SETC'}</option>
+        <option value="private" ${busTypeFilter === 'private' ? 'selected' : ''}>🚍 ${isTa ? 'தனியார் பேருந்து (Private)' : 'Private Bus'}</option>
+        <option value="vetri" ${busTypeFilter === 'vetri' ? 'selected' : ''}>🚀 ${isTa ? 'வெற்றிப் பயணம் (Vetri)' : 'Vetri Payanam'}</option>
+      </select>
     </div>
 
     <div>${timingsCardsHTML}</div>
@@ -266,3 +280,4 @@ function renderBusResultsPage(isTa) {
 }
 
 window.addEventListener('DOMContentLoaded', syncBusSheet);
+                                                                                                                                           
