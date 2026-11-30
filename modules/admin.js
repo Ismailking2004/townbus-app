@@ -58,7 +58,7 @@ function renderAdminModule() {
         </div>
         <div class="form-group">
           <label>${isTa ? 'சேரும் ஊர் (To - விருப்பப்பட்டால்)' : 'To Oor (Optional)'}</label>
-          <input type="text" id="bulkToOor" placeholder="${isTa ? 'உதா: Salem (காலியாகவும் விடலாம்)' : 'e.g. Salem (Optional)'}" />
+          <input type="text" id="bulkToOor" placeholder="${isTa ? 'உதா: Madurai (காலியாகவும் விடலாம்)' : 'e.g. Madurai (Optional)'}" />
         </div>
         <div class="form-group">
           <label>${isTa ? 'பேருந்து வகை (Bus Type)' : 'Bus Type'}</label>
@@ -71,7 +71,7 @@ function renderAdminModule() {
         </div>
         <div class="form-group">
           <label>${isTa ? 'நேரங்களை இங்கே Paste செய்யவும்:' : 'Paste All Timings Here:'}</label>
-          <textarea id="bulkTextInput" rows="5" style="width:100%; padding:10px; border-radius:12px; background:rgba(13,6,31,0.75); color:#fff; border:1px solid rgba(255,255,255,0.2);" placeholder="03:25 AM, 04:50 AM, 09:05 AM&#10;12:50 PM, 01:30 PM"></textarea>
+          <textarea id="bulkTextInput" rows="5" style="width:100%; padding:10px; border-radius:12px; background:rgba(13,6,31,0.75); color:#fff; border:1px solid rgba(255,255,255,0.2);" placeholder="06:20 AM, 06:40 AM, 09:05 AM&#10;12:50 PM, 01:30 PM"></textarea>
         </div>
         <button class="btn-primary" id="bulkSaveBtn" onclick="adminBulkUploadToSheet()">${isTa ? '⚡ ஒரே வரிசையாகச் சேமி' : '⚡ Upload All Timings'}</button>
 
