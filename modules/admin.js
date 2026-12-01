@@ -69,8 +69,20 @@ function renderAdminModule() {
             <option value="Express / SETC">விரைவு / SETC (Express / SETC)</option>
           </select>
         </div>
+
+        <!-- AI SMART EXTRACTOR (SCREENSHOT / POSTER SCANNER) -->
+        <div style="margin:12px 0; padding:12px; border-radius:12px; background:rgba(56,189,248,0.1); border:1px dashed #38bdf8;">
+          <label for="posterImageInput" style="display:block; text-align:center; cursor:pointer; font-weight:700; color:#38bdf8; font-size:0.9rem;">
+            📷 ${isTa ? 'படத்திலிருந்து நேரங்களை எடு (Scan Instagram Post)' : 'Scan Times from Screenshot / Poster'}
+          </label>
+          <input type="file" id="posterImageInput" accept="image/*" style="display:none;" onchange="extractTimingsFromImage(event)" />
+          <p id="ocrStatusText" style="font-size:0.78rem; color:#c4b5fd; text-align:center; margin-top:6px;">
+            ${isTa ? 'இன்ஸ்டாகிராம் போஸ்ட் ஸ்கிரீன்ஷாட்டைத் தேர்ந்தெடுத்தால் நேரங்கள் தானாகப் பிரிக்கப்படும்.' : 'Upload a screenshot to auto-extract all bus timings.'}
+          </p>
+        </div>
+
         <div class="form-group">
-          <label>${isTa ? 'நேரங்களை இங்கே Paste செய்யவும்:' : 'Paste All Timings Here:'}</label>
+          <label>${isTa ? 'நேரங்களை இங்கே Paste செய்யவும் (அல்லது மேலே ஸ்கேன் செய்யவும்):' : 'Paste or Scanned Timings:'}</label>
           <textarea id="bulkTextInput" rows="5" style="width:100%; padding:10px; border-radius:12px; background:rgba(13,6,31,0.75); color:#fff; border:1px solid rgba(255,255,255,0.2);" placeholder="06:20 AM, 06:40 AM, 09:05 AM&#10;12:50 PM, 01:30 PM"></textarea>
         </div>
         <button class="btn-primary" id="bulkSaveBtn" onclick="adminBulkUploadToSheet()">${isTa ? '⚡ ஒரே வரிசையாகச் சேமி' : '⚡ Upload All Timings'}</button>
@@ -100,6 +112,58 @@ function renderAdminModule() {
       </div>
     </div>
   `;
+}
+
+// படத்திலிருந்து நேரங்களை மட்டும் பிரித்தெடுக்கும் AI Smart Extractor
+async function extractTimingsFromImage(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const statusEl = document.getElementById('ocrStatusText');
+  const textArea = document.getElementById('bulkTextInput');
+
+  if (typeof Tesseract === 'undefined') {
+    statusEl.textContent = '⚠️ OCR நூலகம் லோட் ஆகவில்லை. இணைய இணைப்பைச் சரிபார்க்கவும்.';
+    return;
+  }
+
+  statusEl.textContent = '⏳ படத்தை ஸ்கேன் செய்கிறது... (5 - 10 வினாடிகள் காத்திருக்கவும்)';
+
+  try {
+    const result = await Tesseract.recognize(file, 'eng');
+    const rawText = result.data.text || '';
+
+    // படத்திலிருந்து 06:20 AM, 14:30, 6.45 PM போன்ற நேர வடிவங்களை மட்டும் பிரித்தெடுத்தல்
+    const timeMatches = rawText.match(/\b([0-2]?\d)[:.]([0-5]\d)\s*(am|pm|a\.m\.|p\.m\.)?/gi);
+
+    if (!timeMatches || timeMatches.length === 0) {
+      statusEl.textContent = '❌ படத்தில் தெளிவான நேரங்கள் எதுவும் கண்டறியப்படவில்லை.';
+      return;
+    }
+
+    // நேரங்களை சுத்தமான HH:MM AM/PM வடிவத்திற்கு மாற்றுதல்
+    const cleanedTimes = timeMatches.map(t => {
+      let clean = t.replace('.', ':').replace(/\s+/g, ' ').trim();
+      let parts = clean.match(/(\d{1,2}):(\d{2})\s*(am|pm|a\.m\.|p\.m\.)?/i);
+      if (!parts) return clean;
+      let hr = String(parts[1]).padStart(2, '0');
+      let min = parts[2];
+      let period = parts[3] ? parts[3].replace(/\./g, '').toUpperCase() : '';
+      return period ? `${hr}:${min} ${period}` : `${hr}:${min}`;
+    });
+
+    // Duplicate நீக்கம்
+    const uniqueTimes = [...new Set(cleanedTimes)];
+
+    const existingBoxVal = textArea.value.trim();
+    textArea.value = existingBoxVal
+      ? `${existingBoxVal}, ${uniqueTimes.join(', ')}`
+      : uniqueTimes.join(', ');
+
+    statusEl.textContent = `✅ ${uniqueTimes.length} நேரங்கள் வெற்றிகரமாக எடுக்கப்பட்டன! கீழே சரிபார்த்து சேமிக்கவும்.`;
+  } catch (err) {
+    statusEl.textContent = '❌ படத்தை ஸ்கேன் செய்வதில் பிழை ஏற்பட்டது.';
+  }
 }
 
 function unlockAdmin() {
