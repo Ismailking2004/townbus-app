@@ -47,18 +47,29 @@ function loadAllDistricts() {
   const select = document.getElementById('districtSelect');
   if (!select) return;
   const savedDistrict = localStorage.getItem('selectedDistrict') || 'Theni';
-  const lang = typeof currentLang !== 'undefined' ? currentLang : 'ta';
+  const lang = typeof currentLang !== 'undefined' ? currentLang : (localStorage.getItem('appLang') || 'ta');
   select.innerHTML = '';
 
   Object.keys(tamilNaduData).forEach(distEn => {
     const opt = document.createElement('option');
     opt.value = distEn;
     opt.textContent = lang === 'ta' 
-      ? `📍 ${tamilNaduData[distEn].ta} / ${distEn}` 
-      : `📍 ${distEn} District`;
+      ? `📍 ${tamilNaduData[distEn].ta}` 
+      : `📍 ${distEn}`;
     if (distEn === savedDistrict) opt.selected = true;
     select.appendChild(opt);
   });
+
+  select.onchange = function() {
+    localStorage.setItem('selectedDistrict', this.value);
+    if (typeof resultsActive !== 'undefined') resultsActive = false;
+    if (typeof renderBusModule === 'function') renderBusModule();
+    if (typeof renderAdminModule === 'function') renderAdminModule();
+  };
+}
+
+window.addEventListener('DOMContentLoaded', loadAllDistricts);
+
 
   // மேலே மாவட்டத்தை மாற்றிய உடனேயே பேருந்து பக்கம் & அட்மின் பேனல் இரண்டையும் ஆட்டோமேட்டிக்காகப் புதுப்பித்தல்
   select.onchange = function() {
