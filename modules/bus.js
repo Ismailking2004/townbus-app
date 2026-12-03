@@ -287,8 +287,11 @@ function renderBusResultsPage(isTa) {
 }
 
 // =========================================================
-// 📍 LIVE GPS: அருகிலுள்ள பஸ் ஸ்டாண்ட் & தூரம் கண்டறியும் வசதி
+// 📍 LIVE GPS + IN-APP ROUTE MAP + DIRECT BUS TIMINGS
 // =========================================================
+
+let liveMiniMap = null;
+let currentUserCoords = null;
 
 function findNearestBusStandLive() {
   const resultBox = document.getElementById('liveGpsResult');
@@ -307,11 +310,11 @@ function findNearestBusStandLive() {
     async (position) => {
       const userLat = position.coords.latitude;
       const userLon = position.coords.longitude;
+      currentUserCoords = { lat: userLat, lon: userLon };
 
-      resultBox.innerHTML = `<p style="color:#34d399; font-size:0.82rem; margin-top:8px;">🔍 ${isTa ? '15 கி.மீ சுற்றளவில் பஸ் ஸ்டாண்டுகளைத் தேடுகிறது...' : 'Searching bus stands within 15 km...'}</p>`;
+      resultBox.innerHTML = `<p style="color:#34d399; font-size:0.82rem; margin-top:8px;">🔍 ${isTa ? 'அருகிலுள்ள பஸ் ஸ்டாண்டுகள் & சாலைத் தூரத்தைக் கணக்கிடுகிறது...' : 'Finding nearby bus stands & road distance...'}</p>`;
 
       try {
-        // node மற்றும் way (கட்டிடங்கள்) இரண்டையும் 15 கி.மீ சுற்றளவில் தேடுதல்
         const query = `[out:json][timeout:20];(nwr["amenity"="bus_station"](around:15000,${userLat},${userLon});nwr["highway"="bus_stop"](around:8000,${userLat},${userLon}););out center;`;
         const url = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
 
@@ -325,79 +328,90 @@ function findNearestBusStandLive() {
 
           const isMain = el.tags && el.tags.amenity === 'bus_station';
           const defaultName = isMain
-            ? (isTa ? 'பேருந்து நிலையம் (Bus Stand)' : 'Bus Station / Stand')
-            : (isTa ? 'பேருந்து நிறுத்தம் (Bus Stop)' : 'Local Bus Stop');
+            ? (isTa ? 'பேருந்து நிலையம்' : 'Bus Stand')
+            : (isTa ? 'பேருந்து நிறுத்தம்' : 'Bus Stop');
 
-          const name = (el.tags && (isTa ? (el.tags['name:ta'] || el.tags.name) : el.tags.name)) || defaultName;
+          const rawEnName = (el.tags && (el.tags.name || el.tags['name:en'])) || '';
+          const displayName = (el.tags && (isTa ? (el.tags['name:ta'] || el.tags.name) : el.tags.name)) || defaultName;
           const distKm = calculateGpsDistance(userLat, userLon, lat, lon);
 
-          return { name, lat, lon, distKm, isMainStation: isMain };
+          return { displayName, rawEnName, lat, lon, distKm, isMainStation: isMain };
         }).filter(Boolean);
 
-        // ஒரே பெயர்/இடம் திரும்ப வராமல் சுத்தம் செய்து அருகிலுள்ள 5 இடங்களை எடுத்தல்
         const stopsWithDistance = rawElements
           .sort((a, b) => (a.isMainStation === b.isMainStation ? a.distKm - b.distKm : (a.isMainStation && a.distKm < 8 ? -1 : 1)))
-          .slice(0, 5);
+          .slice(0, 4);
 
         if (stopsWithDistance.length === 0) {
-          resultBox.innerHTML = `
-            <div style="padding:10px; background:rgba(255,255,255,0.06); border-radius:10px; margin-top:8px;">
-              <p style="font-size:0.82rem; color:#fbbf24;">${isTa ? '📍 இந்தப் பகுதியின் வரைபடத் தரவு குறைவாக உள்ளது.' : '📍 Limited map data for this exact spot.'}</p>
-              <a href="https://www.google.com/maps/search/bus+stand/@${userLat},${userLon},14z" target="_blank" style="display:inline-block; margin-top:6px; background:#38bdf8; color:#0f172a; padding:6px 12px; border-radius:8px; font-size:0.8rem; font-weight:700; text-decoration:none;">🗺️ Google Maps-ல் அருகிலுள்ள பஸ் ஸ்டாண்ட் பார்க்க →</a>
-            </div>`;
+          resultBox.innerHTML = `<p style="font-size:0.82rem; color:#fbbf24; margin-top:8px;">${isTa ? '📍 15 கி.மீ சுற்றளவில் பஸ் ஸ்டாண்ட் தரவு கிடைக்கவில்லை.' : '📍 No bus stand found within 15 km.'}</p>`;
           return;
         }
 
-        const cardsHTML = stopsWithDistance.map((st, idx) => {
-          const distText = st.distKm < 1
-            ? `${Math.round(st.distKm * 1000)} ${isTa ? 'மீட்டர்' : 'm'}`
-            : `${st.distKm.toFixed(1)} ${isTa ? 'கி.மீ' : 'km'}`;
-          const walkMins = Math.max(1, Math.round((st.distKm / 4.5) * 60));
-          const bikeMins = Math.max(1, Math.round((st.distKm / 30) * 60));
-          const timeLabel = st.distKm <= 2
+        const enrichedStops = await Promise.all(stopsWithDistance.map(async (st) => {
+          try {
+            const routeRes = await fetch(`https://router.project-osrm.org/route/v1/driving/${userLon},${userLat};${st.lon},${st.lat}?overview=false`);
+            const routeData = await routeRes.json();
+            if (routeData.routes && routeData.routes[0]) {
+              st.roadKm = routeData.routes[0].distance / 1000;
+              st.driveMins = Math.max(1, Math.round(routeData.routes[0].duration / 60));
+            }
+          } catch (e) {}
+          return st;
+        }));
+
+        const cardsHTML = enrichedStops.map((st, idx) => {
+          const finalKm = st.roadKm || st.distKm;
+          const distText = finalKm < 1
+            ? `${Math.round(finalKm * 1000)} ${isTa ? 'மீட்டர்' : 'm'}`
+            : `${finalKm.toFixed(1)} ${isTa ? 'கி.மீ' : 'km'}`;
+          const walkMins = Math.max(1, Math.round((finalKm / 4.5) * 60));
+          const timeText = finalKm <= 1.8
             ? `🚶 ~${walkMins} ${isTa ? 'நிமிடம்' : 'mins'}`
-            : `🏍️ ~${bikeMins} ${isTa ? 'நிமிடம்' : 'mins'}`;
+            : `🏍️ ~${st.driveMins || Math.max(2, Math.round((finalKm / 30) * 60))} ${isTa ? 'நிமிடம்' : 'mins'}`;
 
           const badge = idx === 0
-            ? `<span style="background:#10b981; color:#000; font-size:0.68rem; padding:2px 6px; border-radius:6px; font-weight:700; margin-left:4px;">${isTa ? 'அருகில்' : 'Nearest'}</span>`
+            ? `<span style="background:#10b981; color:#000; font-size:0.66rem; padding:2px 6px; border-radius:6px; font-weight:700; margin-left:4px;">${isTa ? 'அருகில்' : 'Nearest'}</span>`
             : '';
 
+          const safeSearchName = (st.rawEnName || st.displayName).replace(/'/g, "\\'");
+          const safeDisplayName = st.displayName.replace(/'/g, "\\'");
+
           return `
-            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px; margin-top:8px; border-radius:10px; background:rgba(255,255,255,0.07); border:1px solid rgba(56,189,248,0.2);">
-              <div style="padding-right:8px;">
-                <div style="font-size:0.85rem; font-weight:700; color:#fff;">${st.isMainStation ? '🚏' : '🚌'} ${st.name} ${badge}</div>
-                <div style="font-size:0.76rem; color:#38bdf8; margin-top:3px;">
-                  📏 <b>${distText}</b> • ${timeLabel}
+            <div style="padding:10px; margin-top:8px; border-radius:12px; background:rgba(255,255,255,0.07); border:1px solid rgba(56,189,248,0.25);">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                <div>
+                  <div style="font-size:0.86rem; font-weight:700; color:#fff;">${st.isMainStation ? '🚏' : '🚌'} ${st.displayName} ${badge}</div>
+                  <div style="font-size:0.78rem; color:#38bdf8; margin-top:3px;">
+                    📏 <b>${distText}</b> • ${timeText}
+                  </div>
                 </div>
               </div>
-              <a href="https://www.google.com/maps/dir/?api=1&destination=${st.lat},${st.lon}" target="_blank" style="background:#38bdf8; color:#0f172a; padding:6px 10px; border-radius:8px; font-size:0.76rem; font-weight:700; text-decoration:none; white-space:nowrap;">
-                🧭 ${isTa ? 'வழி' : 'Map'}
-              </a>
+
+              <div style="display:flex; gap:8px; margin-top:9px;">
+                <button onclick="showInAppRouteMap(${st.lat}, ${st.lon}, '${safeDisplayName}', '${distText}')" style="flex:1; background:rgba(56,189,248,0.18); color:#38bdf8; border:1px solid #38bdf8; padding:6px 8px; border-radius:8px; font-size:0.75rem; font-weight:700; cursor:pointer;">
+                  🗺️ ${isTa ? 'மேப்பில் தூரம் பார்' : 'View on Map'}
+                </button>
+                <button onclick="openBusTimingsFromMap('${safeSearchName}', '${safeDisplayName}')" style="flex:1; background:var(--infinity-grad); color:#fff; border:none; padding:6px 8px; border-radius:8px; font-size:0.75rem; font-weight:700; cursor:pointer;">
+                  🕒 ${isTa ? 'பஸ் நேரம் பார்' : 'Bus Timings'}
+                </button>
+              </div>
             </div>
           `;
         }).join('');
 
-        resultBox.innerHTML = cardsHTML;
-      } catch (err) {
-        resultBox.innerHTML = `<a href="https://www.google.com/maps/search/bus+stand/@${userLat},${userLon},14z" target="_blank" style="display:inline-block; margin-top:8px; color:#38bdf8; font-size:0.82rem;">🗺️ Google Maps-ல் அருகிலுள்ள பஸ் ஸ்டாண்ட் பார்க்க →</a>`;
-      }
-    },
-    (error) => {
-      resultBox.innerHTML = `<p style="color:#f87171; font-size:0.8rem; margin-top:8px;">⚠️ ${isTa ? 'Location அனுமதி மறுக்கப்பட்டது. போனில் GPS / Location ON செய்து மீண்டும் அழுத்தவும்.' : 'Location permission denied. Please turn ON GPS and try again.'}</p>`;
-    },
-    { enableHighAccuracy: true, timeout: 10000 }
-  );
-}
+        resultBox.innerHTML = `
+          <div id="inAppMapWrapper" style="display:none; margin-top:10px; border-radius:12px; overflow:hidden; border:1px solid #38bdf8; background:#0f172a;">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:rgba(56,189,248,0.15);">
+              <span id="inAppMapTitle" style="font-size:0.78rem; font-weight:700; color:#fff;"></span>
+              <button onclick="document.getElementById('inAppMapWrapper').style.display='none'" style="background:#ef4444; color:#fff; border:none; border-radius:6px; padding:2px 8px; font-size:0.72rem; cursor:pointer;">✕</button>
+            </div>
+            <div id="inAppLeafletMap" style="width:100%; height:220px;"></div>
+          </div>
+          ${cardsHTML}
+        `;
 
-function calculateGpsDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-window.addEventListener('DOMContentLoaded', syncBusSheet);
+        const firstStop = enrichedStops[0];
+        const firstDist = (firstStop.roadKm || firstStop.distKm) < 1
+          ? `${Math.round((firstStop.roadKm || firstStop.distKm) * 1000)} m`
+          : `${(firstStop.roadKm || firstStop.distKm).toFixed(1)} km`;
+        showInAppRouteMap(firstStop.lat, firstSt
