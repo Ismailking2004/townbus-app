@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
   
   <!-- Infinity Theme CSS -->
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
 
@@ -30,9 +30,7 @@
 
     <div class="sub-row">
       <!-- 38 மாவட்டங்கள் districts.js மூலம் இங்கே தானாக நிரப்பப்படும் -->
-      <select class="district-select" id="districtSelect" onchange="onDistrictChange()">
-        <option value="Theni">📍 தேனி / Theni</option>
-      </select>
+      <select class="district-select" id="districtSelect" onchange="onDistrictChange()"></select>
       
       <!-- Download / Install App Button -->
       <button class="install-btn" id="installBtn" onclick="installApp()">⬇️ Install App</button>
@@ -77,17 +75,16 @@
     </div>
   </nav>
 
-    </nav>
-
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- AI Smart Extractor (OCR) Library -->
+  <script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
 
   <!-- MODULAR JAVASCRIPT FILES -->
-  <script src="modules/districts.js"></script>
-  <script src="modules/config.js"></script>
-  <script src="modules/bus.js"></script>
-  <script src="modules/shop.js"></script>
-  <script src="modules/info.js"></script>
-  <script src="modules/services.js"></script>
-  <script src="modules/admin.js"></script>
+  <script src="modules/districts.js?v=3"></script>
+  <script src="modules/config.js?v=3"></script>
+  <script src="modules/bus.js?v=3"></script>
+  <script src="modules/shop.js?v=3"></script>
+  <script src="modules/info.js?v=3"></script>
+  <script src="modules/services.js?v=3"></script>
+  <script src="modules/admin.js?v=3"></script>
 </body>
 </html>
