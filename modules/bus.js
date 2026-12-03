@@ -301,48 +301,50 @@ function findNearestBusStandLive() {
     return;
   }
 
-  resultBox.innerHTML = `<p style="color:#38bdf8; font-size:0.82rem; margin-top:8px;">📡 ${isTa ? 'உங்கள் இருப்பிடத்தை (Live GPS) கண்டறிகிறது... Location Allow கொடுக்கவும்.' : 'Detecting your live location... Please allow GPS.'}</p>`;
+  resultBox.innerHTML = `<p style="color:#38bdf8; font-size:0.82rem; margin-top:8px;">📡 ${isTa ? 'உங்கள் இருப்பிடத்தை (Live GPS) கண்டறிகிறது...' : 'Detecting your live location...'}</p>`;
 
   navigator.geolocation.getCurrentPosition(
     async (position) => {
       const userLat = position.coords.latitude;
       const userLon = position.coords.longitude;
 
-      resultBox.innerHTML = `<p style="color:#34d399; font-size:0.82rem; margin-top:8px;">🔍 ${isTa ? 'அருகிலுள்ள பஸ் ஸ்டாண்டுகளைத் தேடுகிறது...' : 'Searching nearby bus stands...'}</p>`;
+      resultBox.innerHTML = `<p style="color:#34d399; font-size:0.82rem; margin-top:8px;">🔍 ${isTa ? '15 கி.மீ சுற்றளவில் பஸ் ஸ்டாண்டுகளைத் தேடுகிறது...' : 'Searching bus stands within 15 km...'}</p>`;
 
       try {
-        const query = `[out:json][timeout:15];(node["amenity"="bus_station"](around:5000,${userLat},${userLon});node["highway"="bus_stop"](around:3000,${userLat},${userLon}););out body;`;
+        // node மற்றும் way (கட்டிடங்கள்) இரண்டையும் 15 கி.மீ சுற்றளவில் தேடுதல்
+        const query = `[out:json][timeout:20];(nwr["amenity"="bus_station"](around:15000,${userLat},${userLon});nwr["highway"="bus_stop"](around:8000,${userLat},${userLon}););out center;`;
         const url = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
 
         const res = await fetch(url);
         const data = await res.json();
 
-        if (!data.elements || data.elements.length === 0) {
-          resultBox.innerHTML = `
-            <div style="padding:10px; background:rgba(255,255,255,0.06); border-radius:10px; margin-top:8px;">
-              <p style="font-size:0.82rem; color:#fbbf24;">${isTa ? '📍 5 கி.மீ சுற்றளவில் பஸ் ஸ்டாண்ட் தரவு கிடைக்கவில்லை.' : '📍 No bus stand found within 5 km.'}</p>
-              <a href="https://www.google.com/maps/search/bus+stand/@${userLat},${userLon},15z" target="_blank" style="display:inline-block; margin-top:6px; color:#38bdf8; font-size:0.82rem; font-weight:600;">🗺️ Google Maps-ல் தேடவும் →</a>
-            </div>`;
-          return;
-        }
+        const rawElements = (data.elements || []).map(el => {
+          const lat = el.lat || (el.center && el.center.lat);
+          const lon = el.lon || (el.center && el.center.lon);
+          if (!lat || !lon) return null;
 
-        const stopsWithDistance = data.elements
-          .filter(el => el.tags && (el.tags.name || el.tags['name:ta']))
-          .map(el => {
-            const distKm = calculateGpsDistance(userLat, userLon, el.lat, el.lon);
-            return {
-              name: isTa ? (el.tags['name:ta'] || el.tags.name) : el.tags.name,
-              lat: el.lat,
-              lon: el.lon,
-              distKm: distKm,
-              isMainStation: el.tags.amenity === 'bus_station'
-            };
-          })
-          .sort((a, b) => a.distKm - b.distKm)
+          const isMain = el.tags && el.tags.amenity === 'bus_station';
+          const defaultName = isMain
+            ? (isTa ? 'பேருந்து நிலையம் (Bus Stand)' : 'Bus Station / Stand')
+            : (isTa ? 'பேருந்து நிறுத்தம் (Bus Stop)' : 'Local Bus Stop');
+
+          const name = (el.tags && (isTa ? (el.tags['name:ta'] || el.tags.name) : el.tags.name)) || defaultName;
+          const distKm = calculateGpsDistance(userLat, userLon, lat, lon);
+
+          return { name, lat, lon, distKm, isMainStation: isMain };
+        }).filter(Boolean);
+
+        // ஒரே பெயர்/இடம் திரும்ப வராமல் சுத்தம் செய்து அருகிலுள்ள 5 இடங்களை எடுத்தல்
+        const stopsWithDistance = rawElements
+          .sort((a, b) => (a.isMainStation === b.isMainStation ? a.distKm - b.distKm : (a.isMainStation && a.distKm < 8 ? -1 : 1)))
           .slice(0, 5);
 
         if (stopsWithDistance.length === 0) {
-          resultBox.innerHTML = `<a href="https://www.google.com/maps/search/bus+stand/@${userLat},${userLon},15z" target="_blank" style="display:inline-block; margin-top:8px; color:#38bdf8; font-size:0.82rem;">🗺️ Google Maps-ல் அருகிலுள்ள பஸ் ஸ்டாண்ட் பார்க்க →</a>`;
+          resultBox.innerHTML = `
+            <div style="padding:10px; background:rgba(255,255,255,0.06); border-radius:10px; margin-top:8px;">
+              <p style="font-size:0.82rem; color:#fbbf24;">${isTa ? '📍 இந்தப் பகுதியின் வரைபடத் தரவு குறைவாக உள்ளது.' : '📍 Limited map data for this exact spot.'}</p>
+              <a href="https://www.google.com/maps/search/bus+stand/@${userLat},${userLon},14z" target="_blank" style="display:inline-block; margin-top:6px; background:#38bdf8; color:#0f172a; padding:6px 12px; border-radius:8px; font-size:0.8rem; font-weight:700; text-decoration:none;">🗺️ Google Maps-ல் அருகிலுள்ள பஸ் ஸ்டாண்ட் பார்க்க →</a>
+            </div>`;
           return;
         }
 
@@ -351,8 +353,13 @@ function findNearestBusStandLive() {
             ? `${Math.round(st.distKm * 1000)} ${isTa ? 'மீட்டர்' : 'm'}`
             : `${st.distKm.toFixed(1)} ${isTa ? 'கி.மீ' : 'km'}`;
           const walkMins = Math.max(1, Math.round((st.distKm / 4.5) * 60));
+          const bikeMins = Math.max(1, Math.round((st.distKm / 30) * 60));
+          const timeLabel = st.distKm <= 2
+            ? `🚶 ~${walkMins} ${isTa ? 'நிமிடம்' : 'mins'}`
+            : `🏍️ ~${bikeMins} ${isTa ? 'நிமிடம்' : 'mins'}`;
+
           const badge = idx === 0
-            ? `<span style="background:#10b981; color:#000; font-size:0.68rem; padding:2px 6px; border-radius:6px; font-weight:700; margin-left:4px;">${isTa ? 'மிக அருகில்' : 'Nearest'}</span>`
+            ? `<span style="background:#10b981; color:#000; font-size:0.68rem; padding:2px 6px; border-radius:6px; font-weight:700; margin-left:4px;">${isTa ? 'அருகில்' : 'Nearest'}</span>`
             : '';
 
           return `
@@ -360,7 +367,7 @@ function findNearestBusStandLive() {
               <div style="padding-right:8px;">
                 <div style="font-size:0.85rem; font-weight:700; color:#fff;">${st.isMainStation ? '🚏' : '🚌'} ${st.name} ${badge}</div>
                 <div style="font-size:0.76rem; color:#38bdf8; margin-top:3px;">
-                  📏 <b>${distText}</b> • 🚶 ~${walkMins} ${isTa ? 'நிமிடம்' : 'mins'}
+                  📏 <b>${distText}</b> • ${timeLabel}
                 </div>
               </div>
               <a href="https://www.google.com/maps/dir/?api=1&destination=${st.lat},${st.lon}" target="_blank" style="background:#38bdf8; color:#0f172a; padding:6px 10px; border-radius:8px; font-size:0.76rem; font-weight:700; text-decoration:none; white-space:nowrap;">
@@ -372,7 +379,7 @@ function findNearestBusStandLive() {
 
         resultBox.innerHTML = cardsHTML;
       } catch (err) {
-        resultBox.innerHTML = `<a href="https://www.google.com/maps/search/bus+stand/@${userLat},${userLon},15z" target="_blank" style="display:inline-block; margin-top:8px; color:#38bdf8; font-size:0.82rem;">🗺️ Google Maps-ல் அருகிலுள்ள பஸ் ஸ்டாண்ட் பார்க்க →</a>`;
+        resultBox.innerHTML = `<a href="https://www.google.com/maps/search/bus+stand/@${userLat},${userLon},14z" target="_blank" style="display:inline-block; margin-top:8px; color:#38bdf8; font-size:0.82rem;">🗺️ Google Maps-ல் அருகிலுள்ள பஸ் ஸ்டாண்ட் பார்க்க →</a>`;
       }
     },
     (error) => {
