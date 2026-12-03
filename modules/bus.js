@@ -403,4 +403,84 @@ async function showInAppRouteMap(destLat, destLon, stopName, distText) {
   if (!wrapper || !currentUserCoords || typeof L === 'undefined') return;
 
   wrapper.style.display = 'block';
-  titleEl.textCo
+  titleEl.textContent = `📍 ${stopName} (${distText})`;
+
+  if (liveMiniMap) {
+    liveMiniMap.remove();
+    liveMiniMap = null;
+  }
+
+  liveMiniMap = L.map('inAppLeafletMap', { zoomControl: false }).setView([currentUserCoords.lat, currentUserCoords.lon], 14);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(liveMiniMap);
+
+  L.circleMarker([currentUserCoords.lat, currentUserCoords.lon], { radius: 8, color: '#fff', fillColor: '#2563eb', fillOpacity: 1, weight: 2 }).addTo(liveMiniMap);
+  L.circleMarker([destLat, destLon], { radius: 9, color: '#fff', fillColor: '#ec4899', fillOpacity: 1, weight: 2 }).addTo(liveMiniMap);
+
+  try {
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${currentUserCoords.lon},${currentUserCoords.lat};${destLon},${destLat}?overview=full&geometries=geojson`);
+    const data = await res.json();
+    if (data.routes && data.routes[0]) {
+      const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+      const routeLine = L.polyline(coords, { color: '#38bdf8', weight: 5, opacity: 0.9 }).addTo(liveMiniMap);
+      liveMiniMap.fitBounds(routeLine.getBounds(), { padding: [25, 25] });
+      return;
+    }
+  } catch (e) {}
+
+  liveMiniMap.fitBounds(L.latLngBounds([[currentUserCoords.lat, currentUserCoords.lon], [destLat, destLon]]), { padding: [30, 30] });
+}
+
+function openBusTimingsFromMap(rawEnName, displayName) {
+  const cleanSearch = rawEnName.replace(/bus stand|bus stop|new|old|junction|பேருந்து நிலையம்|பஸ் ஸ்டாண்ட்/gi, '').trim() || displayName;
+  let matchedStop = '';
+  const foundInSheet = liveBusList.map(b => b.fromOor).find(s => s && (s.toLowerCase().includes(cleanSearch.toLowerCase()) || cleanSearch.toLowerCase().includes(s.toLowerCase())));
+
+  if (foundInSheet) {
+    matchedStop = foundInSheet;
+    const rec = liveBusList.find(b => b.fromOor && b.fromOor.toLowerCase() === foundInSheet.toLowerCase());
+    if (rec && rec.district && typeof tamilNaduData !== 'undefined' && tamilNaduData[rec.district]) {
+      const distSelect = document.getElementById('districtSelect');
+      if (distSelect) {
+        distSelect.value = rec.district;
+        localStorage.setItem('selectedDistrict', rec.district);
+      }
+    }
+  } else if (typeof tamilNaduData !== 'undefined') {
+    for (const [distKey, distObj] of Object.entries(tamilNaduData)) {
+      const foundStop = distObj.stops.find(s => s.toLowerCase().includes(cleanSearch.toLowerCase()) || cleanSearch.toLowerCase().includes(s.toLowerCase()));
+      if (foundStop) {
+        matchedStop = foundStop;
+        const distSelect = document.getElementById('districtSelect');
+        if (distSelect) {
+          distSelect.value = distKey;
+          localStorage.setItem('selectedDistrict', distKey);
+        }
+        break;
+      }
+    }
+  }
+
+  savedFromVal = matchedStop || cleanSearch;
+  savedToVal = '';
+  searchMode = 'onlyStart';
+  resultsActive = true;
+  busTypeFilter = 'all';
+  showFullDay = false;
+  renderBusModule();
+}
+
+function calculateGpsDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  liveBusList = JSON.parse(localStorage.getItem('liveBusList')) || [];
+  renderBusModule();
+  syncBusSheet();
+});
