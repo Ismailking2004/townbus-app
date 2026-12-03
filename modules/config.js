@@ -5,9 +5,23 @@ let appSettings = JSON.parse(localStorage.getItem('appSettings')) || {
   shoppingOn: false
 };
 
+// கீழே உள்ள 5 டேப்களை (Bus, Shop, Info, Services, More) மாற்றும் ஃபங்ஷன்
+function switchTab(tabName, el) {
+  document.querySelectorAll('.tab-section').forEach(sec => sec.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+
+  const target = document.getElementById('tab-' + tabName);
+  if (target) target.classList.add('active');
+  if (el) el.classList.add('active');
+
+  if (tabName === 'more' && typeof renderAdminModule === 'function') {
+    renderAdminModule();
+  }
+}
+
 function applyGlobalSettings() {
   localStorage.setItem('appLang', currentLang);
-  const shopTab = document.getElementById('navShopTab');
+  const shopTab = document.getElementById('navShop');
   if (shopTab) {
     if (appSettings.shoppingOn) {
       shopTab.classList.remove('hidden-slot');
