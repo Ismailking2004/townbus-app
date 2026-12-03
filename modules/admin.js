@@ -5,12 +5,13 @@ function renderAdminModule() {
   const container = document.getElementById('tab-more');
   if (!container) return;
 
-  const isTa = currentLang === 'ta';
-  const selectedDistrict = document.getElementById('districtSelect')?.value || 'Theni';
+  const isTa = typeof currentLang !== 'undefined' && currentLang === 'ta';
+  const selectedDistrict = document.getElementById('districtSelect')?.value || localStorage.getItem('selectedDistrict') || 'Theni';
   const baseOors = typeof getDistrictStops === 'function' ? getDistrictStops(selectedDistrict) : [];
   const oorOptions = baseOors.map(o => `<option value="${o}">${o}</option>`).join('');
 
-  const districtTimings = liveBusList.filter(b => b.district.toLowerCase() === selectedDistrict.toLowerCase());
+  const busData = typeof liveBusList !== 'undefined' ? liveBusList : [];
+  const districtTimings = busData.filter(b => b.district && b.district.toLowerCase() === selectedDistrict.toLowerCase());
 
   const manageListHTML = districtTimings.length === 0
     ? `<p style="font-size:0.8rem; color:#c4b5fd;">${isTa ? 'நேரங்கள் எதுவும் இல்லை.' : 'No timings yet.'}</p>`
@@ -114,7 +115,6 @@ function renderAdminModule() {
   `;
 }
 
-// படத்திலிருந்து நேரங்களை மட்டும் பிரித்தெடுக்கும் AI Smart Extractor
 async function extractTimingsFromImage(event) {
   const file = event.target.files[0];
   if (!file) return;
@@ -133,7 +133,6 @@ async function extractTimingsFromImage(event) {
     const result = await Tesseract.recognize(file, 'eng');
     const rawText = result.data.text || '';
 
-    // படத்திலிருந்து 06:20 AM, 14:30, 6.45 PM போன்ற நேர வடிவங்களை மட்டும் பிரித்தெடுத்தல்
     const timeMatches = rawText.match(/\b([0-2]?\d)[:.]([0-5]\d)\s*(am|pm|a\.m\.|p\.m\.)?/gi);
 
     if (!timeMatches || timeMatches.length === 0) {
@@ -141,7 +140,6 @@ async function extractTimingsFromImage(event) {
       return;
     }
 
-    // நேரங்களை சுத்தமான HH:MM AM/PM வடிவத்திற்கு மாற்றுதல்
     const cleanedTimes = timeMatches.map(t => {
       let clean = t.replace('.', ':').replace(/\s+/g, ' ').trim();
       let parts = clean.match(/(\d{1,2}):(\d{2})\s*(am|pm|a\.m\.|p\.m\.)?/i);
@@ -152,7 +150,6 @@ async function extractTimingsFromImage(event) {
       return period ? `${hr}:${min} ${period}` : `${hr}:${min}`;
     });
 
-    // Duplicate நீக்கம்
     const uniqueTimes = [...new Set(cleanedTimes)];
 
     const existingBoxVal = textArea.value.trim();
@@ -253,3 +250,5 @@ async function adminDeleteFromSheet(row) {
   });
   setTimeout(syncBusSheet, 1500);
 }
+
+window.addEventListener('DOMContentLoaded', renderAdminModule);
