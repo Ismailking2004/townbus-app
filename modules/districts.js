@@ -53,12 +53,25 @@ function loadAllDistricts() {
   Object.keys(tamilNaduData).forEach(distEn => {
     const opt = document.createElement('option');
     opt.value = distEn;
+    // தமிழ் என்றால் தமிழ் மட்டும், ஆங்கிலம் என்றால் ஆங்கிலம் மட்டும்
     opt.textContent = lang === 'ta' 
       ? `📍 ${tamilNaduData[distEn].ta}` 
       : `📍 ${distEn}`;
     if (distEn === savedDistrict) opt.selected = true;
     select.appendChild(opt);
   });
+
+  // மேலே மாவட்டத்தை மாற்றிய உடனேயே பேருந்து பக்கம் & அட்மின் பேனல் இரண்டையும் புதுப்பித்தல்
+  select.onchange = function() {
+    localStorage.setItem('selectedDistrict', this.value);
+    if (typeof resultsActive !== 'undefined') resultsActive = false;
+    if (typeof renderBusModule === 'function') renderBusModule();
+    if (typeof renderAdminModule === 'function') renderAdminModule();
+  };
+}
+
+window.addEventListener('DOMContentLoaded', loadAllDistricts);
+
 
   select.onchange = function() {
     localStorage.setItem('selectedDistrict', this.value);
