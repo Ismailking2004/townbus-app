@@ -404,7 +404,6 @@ async function showInAppRouteMap(destLat, destLon, stopName, distText) {
 
   wrapper.style.display = 'block';
   titleEl.textContent = `📍 ${stopName} (${distText})`;
-
   if (liveMiniMap) {
     liveMiniMap.remove();
     liveMiniMap = null;
