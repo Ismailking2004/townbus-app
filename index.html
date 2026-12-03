@@ -79,16 +79,24 @@
     </div>
   </nav>
 
-  <!-- AI Smart Extractor (OCR) Library -->
+    <!-- AI Smart Extractor (OCR) Library -->
   <script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
 
+  <!-- பிழை இருந்தால் திரையிலேயே காட்டும் Error Catcher -->
+  <script>
+    window.onerror = function(msg, url, line) {
+      const file = url ? url.split('/').pop() : 'script';
+      alert('⚠️ Error in ' + file + ' (Line ' + line + '):\n' + msg);
+    };
+  </script>
+
   <!-- MODULAR JAVASCRIPT FILES -->
-  <script src="modules/districts.js?v=7"></script>
-  <script src="modules/config.js?v=7"></script>
-  <script src="modules/bus.js?v=7"></script>
-  <script src="modules/shop.js?v=7"></script>
-  <script src="modules/info.js?v=7"></script>
-  <script src="modules/services.js?v=7"></script>
-  <script src="modules/admin.js?v=7"></script>
+  <script src="modules/districts.js?v=10"></script>
+  <script src="modules/config.js?v=10"></script>
+  <script src="modules/bus.js?v=10"></script>
+  <script src="modules/shop.js?v=10"></script>
+  <script src="modules/info.js?v=10"></script>
+  <script src="modules/services.js?v=10"></script>
+  <script src="modules/admin.js?v=10"></script>
 </body>
 </html>
