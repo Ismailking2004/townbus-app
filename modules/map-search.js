@@ -1,4 +1,5 @@
 let placeSearchMap = null;
+let unifiedActiveTab = 'timings'; // 'timings' | 'live' | 'place'
 
 const OVERPASS_SERVERS = [
   'https://overpass-api.de/api/interpreter',
@@ -22,36 +23,113 @@ async function fetchOverpassWithFallback(query) {
   return null;
 }
 
-function injectPlaceSearchBox() {
-  const gpsCard = document.querySelector('#tab-bus .glass-card');
-  if (!gpsCard || document.getElementById('placeMapSearchCard')) return;
+function buildUnified3In1Box() {
+  const tabBus = document.getElementById('tab-bus');
+  if (!tabBus || typeof resultsActive !== 'undefined' && resultsActive) return;
 
+  const cards = tabBus.querySelectorAll(':scope > .glass-card');
+  if (cards.length < 2) return;
+  if (document.getElementById('unified3In1Card')) return;
+
+  const gpsCard = cards[0];
+  const busSearchCard = cards[1];
   const isTa = typeof currentLang !== 'undefined' && currentLang === 'ta';
-  const box = document.createElement('div');
-  box.id = 'placeMapSearchCard';
-  box.className = 'glass-card';
-  box.style.cssText = 'padding:14px 16px; margin-bottom:14px; border:1px solid rgba(236,72,153,0.35);';
 
-  box.innerHTML = `
-    <div style="font-size:0.9rem; font-weight:700; color:#fff; margin-bottom:4px;">
-      🔍 ${isTa ? 'ஊர் / பஸ் ஸ்டாண்ட் மேப் தேடல்' : 'Search Bus Stand / Place Map'}
-    </div>
-    <div style="font-size:0.74rem; color:#e9d5ff; margin-bottom:10px;">
-      ${isTa ? 'ஊர் பெயரை உள்ளிட்டு அந்த ஊரின் பஸ் ஸ்டாண்ட் மேப் & தூரம் பார்க்கவும்' : 'Enter any town name to view its bus stand map & distance'}
-    </div>
-    <div style="display:flex; gap:8px;">
-      <input type="text" id="placeMapSearchInput" class="form-control"
-        placeholder="${isTa ? 'ஊர் பெயர் (உதா: Uthamapalayam, Cumbum, Theni)' : 'Enter Town (e.g. Cumbum, Theni)'}"
-        onkeydown="if(event.key==='Enter') searchPlaceBusStandMap()"
-        style="flex:1; padding:10px 12px; font-size:0.88rem; border-radius:10px;" />
-      <button onclick="searchPlaceBusStandMap()" style="background:var(--infinity-grad); color:#fff; border:none; padding:10px 14px; border-radius:10px; font-size:0.82rem; font-weight:700; cursor:pointer; white-space:nowrap;">
-        🗺️ ${isTa ? 'தேடு' : 'Search'}
+  // தனித்தனி பெட்டிகளை மறைத்து ஒரே பெட்டிக்குள் இணைத்தல்
+  gpsCard.style.display = 'none';
+  busSearchCard.style.display = 'none';
+
+  const unifiedCard = document.createElement('div');
+  unifiedCard.id = 'unified3In1Card';
+  unifiedCard.className = 'glass-card';
+  unifiedCard.style.cssText = 'padding:16px; margin-bottom:14px; border:1px solid rgba(236,72,153,0.4);';
+
+  unifiedCard.innerHTML = `
+    <!-- 3-in-1 Segmented Tab Switcher -->
+    <div style="display:flex; gap:6px; padding:5px; border-radius:14px; background:rgba(13,6,31,0.75); border:1px solid rgba(255,255,255,0.12); margin-bottom:16px;">
+      <button id="uTab-timings" onclick="switchUnifiedTab('timings')" style="flex:1; padding:9px 6px; border-radius:10px; font-size:0.78rem; font-weight:700; cursor:pointer; border:none; transition:0.25s;">
+        🕒 ${isTa ? 'பஸ் நேரம்' : 'Bus Timings'}
+      </button>
+      <button id="uTab-live" onclick="switchUnifiedTab('live')" style="flex:1; padding:9px 6px; border-radius:10px; font-size:0.78rem; font-weight:700; cursor:pointer; border:none; transition:0.25s;">
+        📍 ${isTa ? 'Live GPS' : 'Live GPS'}
+      </button>
+      <button id="uTab-place" onclick="switchUnifiedTab('place')" style="flex:1; padding:9px 6px; border-radius:10px; font-size:0.78rem; font-weight:700; cursor:pointer; border:none; transition:0.25s;">
+        🗺️ ${isTa ? 'ஊர் மேப்' : 'Place Map'}
       </button>
     </div>
-    <div id="placeMapSearchResult"></div>
+
+    <!-- TAB 1: Bus Timings -->
+    <div id="uPane-timings"></div>
+
+    <!-- TAB 2: Live GPS -->
+    <div id="uPane-live" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+          <div style="font-size:0.9rem; font-weight:700; color:#fff;">
+            📍 ${isTa ? 'அருகிலுள்ள பஸ் ஸ்டாண்ட் (Live)' : 'Nearest Bus Stand (Live)'}
+          </div>
+          <div style="font-size:0.75rem; color:#93c5fd;">
+            ${isTa ? 'நீங்கள் இருக்கும் இடத்திலிருந்து எவ்வளவு தூரம்?' : 'Check distance & walking time from your GPS'}
+          </div>
+        </div>
+        <button onclick="findNearestBusStandLive()" style="background:linear-gradient(135deg, #0ea5e9, #2563eb); color:#fff; border:none; padding:9px 13px; border-radius:10px; font-size:0.8rem; font-weight:700; cursor:pointer; white-space:nowrap;">
+          📡 ${isTa ? 'இப்போது பார்' : 'Check Live'}
+        </button>
+      </div>
+      <div id="liveGpsResult"></div>
+    </div>
+
+    <!-- TAB 3: Place Map Search -->
+    <div id="uPane-place" style="display:none;">
+      <div style="font-size:0.9rem; font-weight:700; color:#fff; margin-bottom:4px;">
+        🔍 ${isTa ? 'ஊர் / பஸ் ஸ்டாண்ட் மேப் தேடல்' : 'Search Bus Stand / Place Map'}
+      </div>
+      <div style="font-size:0.74rem; color:#e9d5ff; margin-bottom:10px;">
+        ${isTa ? 'ஊர் பெயரை உள்ளிட்டு அந்த ஊரின் பஸ் ஸ்டாண்ட் மேப் & தூரம் பார்க்கவும்' : 'Enter any town name to view its bus stand map & distance'}
+      </div>
+      <div style="display:flex; gap:8px;">
+        <input type="text" id="placeMapSearchInput" class="form-control"
+          placeholder="${isTa ? 'ஊர் பெயர் (உதா: Uthamapalayam, Cumbum)' : 'Enter Town (e.g. Cumbum, Theni)'}"
+          onkeydown="if(event.key==='Enter') searchPlaceBusStandMap()"
+          style="flex:1; padding:10px 12px; font-size:0.88rem; border-radius:10px;" />
+        <button onclick="searchPlaceBusStandMap()" style="background:var(--infinity-grad); color:#fff; border:none; padding:10px 14px; border-radius:10px; font-size:0.82rem; font-weight:700; cursor:pointer; white-space:nowrap;">
+          🗺️ ${isTa ? 'தேடு' : 'Search'}
+        </button>
+      </div>
+      <div id="placeMapSearchResult"></div>
+    </div>
   `;
 
-  gpsCard.insertAdjacentElement('afterend', box);
+  // பழைய Live GPS ID மோதலைத் தவிர்க்க பழைய உள்ளடக்கத்தை அழித்து, பஸ் தேடல் உள்ளடக்கத்தை Tab 1-க்குள் நகர்த்துதல்
+  gpsCard.innerHTML = '';
+  const paneTimings = unifiedCard.querySelector('#uPane-timings');
+  while (busSearchCard.firstChild) {
+    paneTimings.appendChild(busSearchCard.firstChild);
+  }
+
+  tabBus.insertBefore(unifiedCard, gpsCard);
+  switchUnifiedTab(unifiedActiveTab);
+}
+
+function switchUnifiedTab(tabName) {
+  unifiedActiveTab = tabName;
+  const tabs = ['timings', 'live', 'place'];
+  tabs.forEach(t => {
+    const btn = document.getElementById('uTab-' + t);
+    const pane = document.getElementById('uPane-' + t);
+    if (!btn || !pane) return;
+    if (t === tabName) {
+      btn.style.background = 'var(--infinity-grad)';
+      btn.style.color = '#fff';
+      btn.style.boxShadow = '0 0 12px rgba(236,72,153,0.5)';
+      pane.style.display = 'block';
+    } else {
+      btn.style.background = 'transparent';
+      btn.style.color = '#c4b5fd';
+      btn.style.boxShadow = 'none';
+      pane.style.display = 'none';
+    }
+  });
 }
 
 async function searchPlaceBusStandMap() {
@@ -67,8 +145,6 @@ async function searchPlaceBusStandMap() {
 
   try {
     let targetLat = null, targetLon = null, shortTitle = queryText;
-
-    // 1. முதலில் அந்த ஊரின் மையத்தை எடுத்து, அதற்கு அருகிலுள்ள சரியான Bus Stand-ஐத் தேடுதல்
     const townRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(queryText + ', Tamil Nadu, India')}`);
     const townData = await townRes.json();
 
@@ -88,11 +164,7 @@ async function searchPlaceBusStandMap() {
           shortTitle = (isTa ? (mainStand.tags['name:ta'] || mainStand.tags.name) : mainStand.tags.name);
         }
       }
-
-      if (!targetLat) {
-        targetLat = tLat;
-        targetLon = tLon;
-      }
+      if (!targetLat) { targetLat = tLat; targetLon = tLon; }
     }
 
     if (!targetLat) {
@@ -167,9 +239,6 @@ async function searchPlaceBusStandMap() {
   }
 }
 
-// =========================================================
-// 📍 CHECK LIVE: மிக அருகில் உள்ள பஸ் ஸ்டாண்டை (Strict Nearest) துல்லியமாகக் காட்டுதல்
-// =========================================================
 window.findNearestBusStandLive = function() {
   const resultBox = document.getElementById('liveGpsResult');
   if (!resultBox) return;
@@ -209,7 +278,6 @@ window.findNearestBusStandLive = function() {
           }).filter(Boolean);
         }
 
-        // Overpass பிஸியாக இருந்தால் Nominatim Backup மூலம் உடனடியாகத் தேடுதல்
         if (rawElements.length === 0) {
           const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=bus+stand&viewbox=${userLon-0.08},${userLat+0.08},${userLon+0.08},${userLat-0.08}&bounded=1`);
           const nomData = await nomRes.json();
@@ -217,21 +285,11 @@ window.findNearestBusStandLive = function() {
             const lat = parseFloat(item.lat);
             const lon = parseFloat(item.lon);
             const name = item.display_name.split(',')[0];
-            return {
-              displayName: name,
-              rawEnName: name,
-              lat,
-              lon,
-              distKm: calculateGpsDistance(userLat, userLon, lat, lon),
-              isMainStation: true
-            };
+            return { displayName: name, rawEnName: name, lat, lon, distKm: calculateGpsDistance(userLat, userLon, lat, lon), isMainStation: true };
           });
         }
 
-        // மிக அருகில் உள்ள தூரத்தின் அடிப்படையில் மட்டுமே வரிசைப்படுத்துதல் (Strict Nearest First)
-        const stopsWithDistance = rawElements
-          .sort((a, b) => a.distKm - b.distKm)
-          .slice(0, 4);
+        const stopsWithDistance = rawElements.sort((a, b) => a.distKm - b.distKm).slice(0, 4);
 
         if (stopsWithDistance.length === 0) {
           resultBox.innerHTML = `<p style="font-size:0.82rem; color:#fbbf24; margin-top:8px;">${isTa ? '📍 அருகில் பஸ் ஸ்டாண்ட் தரவு கிடைக்கவில்லை.' : '📍 No bus stand found nearby.'}</p>`;
@@ -299,5 +357,5 @@ window.findNearestBusStandLive = function() {
   );
 };
 
-setInterval(injectPlaceSearchBox, 600);
-                                      
+setInterval(buildUnified3In1Box, 350);
+                                              
