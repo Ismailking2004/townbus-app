@@ -397,8 +397,6 @@ window.findNearestBusStandLive = function() {
           const distText = isHere
             ? (isTa ? `நீங்கள் இங்கே உள்ளீர்கள் (${Math.round(km * 1000)} m)` : `You are here (${Math.round(km * 1000)} m)`)
             : (km < 1 ? `${Math.round(km * 1000)} ${isTa ? 'மீட்டர்' : 'm'}` : `${km.toFixed(1)} ${isTa ? 'கி.மீ' : 'km'}`)
-                      : (km < 1 ? `${Math.round(km * 1000)} ${isTa ? 'மீட்டர்' : 'm'}` : `${km.toFixed(1)} ${isTa ? 'கி.மீ' : 'km'}`);  const walkMins = Math.max(1, Math.round((km / 4.5) * 60)); const timeText = isHere ? '📍 Right Here' : (km <= 1.5 ? `🚶 ~${walkMins} min walk` : `🚌 ~${st.driveMins || 5} min`);
-
           const badge = isHere
             ? `<span style="background:#10b981; color:#000; font-size:0.66rem; padding:2px 7px; border-radius:6px; font-weight:800; margin-left:4px;">${isTa ? 'நீங்கள் நிற்கும் இடம்' : 'Current Stand'}</span>`
             : (idx === 0 ? `<span style="background:#38bdf8; color:#000; font-size:0.66rem; padding:2px 7px; border-radius:6px; font-weight:800; margin-left:4px;">${isTa ? 'மிக அருகில்' : 'Nearest'}</span>` : '');
