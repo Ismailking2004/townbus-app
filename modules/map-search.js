@@ -192,6 +192,20 @@ async function searchPlaceBusStandMap() {
 }
 
 window.findNearestBusStandLive = function() {
+  function getExactMeters(lat1, lon1, lat2, lon2) {
+  if (typeof calculateGpsDistance === 'function') {
+    return calculateGpsDistance(lat1, lon1, lat2, lon2);
+  }
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+window.findNearestBusStandLive = function() {
   const resultBox = document.getElementById('liveGpsResult');
   if (!resultBox) return;
   const isTa = typeof currentLang !== 'undefined' && currentLang === 'ta';
@@ -199,7 +213,7 @@ window.findNearestBusStandLive = function() {
     resultBox.innerHTML = `<p style="color:#f87171; font-size:0.82rem; margin-top:8px;">❌ GPS not supported.</p>`;
     return;
   }
-  resultBox.innerHTML = `<p style="color:#38bdf8; font-size:0.82rem; margin-top:8px;">📡 ${isTa ? 'உங்கள் இருப்பிடத்தைச் சரிபார்க்கிறது...' : 'Checking location...'}</p>`;
+  resultBox.innerHTML = `<p style="color:#38bdf8; font-size:0.82rem; margin-top:8px;">📡 ${isTa ? '10–500 மீட்டருக்குள் உள்ள பஸ் ஸ்டாண்டைத் தேடுகிறது...' : 'Scanning within 10–500m for bus stands...'}</p>`;
 
   navigator.geolocation.getCurrentPosition(async (pos) => {
     const userLat = pos.coords.latitude;
@@ -207,37 +221,73 @@ window.findNearestBusStandLive = function() {
     if (typeof currentUserCoords !== 'undefined') currentUserCoords = { lat: userLat, lon: userLon };
 
     try {
-      let data = await fetchOverpassWithFallback(`[out:json][timeout:10];(nwr["amenity"="bus_station"](around:1200,${userLat},${userLon});nwr["highway"="bus_stop"](around:1200,${userLat},${userLon}););out center;`);
+      const q600 = `[out:json][timeout:10];(
+        nwr["amenity"="bus_station"](around:600,${userLat},${userLon});
+        nwr["highway"="bus_stop"](around:600,${userLat},${userLon});
+        nwr["public_transport"~"station|platform|stop_position"](around:600,${userLat},${userLon});
+        nwr["bus"="yes"](around:600,${userLat},${userLon});
+        nwr["name"~"Bus Stand|Bus Stop|பேருந்து",i](around:600,${userLat},${userLon});
+      );out center;`;
+      let data = await fetchOverpassWithFallback(q600);
+
       if (!data || !data.elements || !data.elements.length) {
-        data = await fetchOverpassWithFallback(`[out:json][timeout:12];(nwr["amenity"="bus_station"](around:8000,${userLat},${userLon});nwr["highway"="bus_stop"](around:4000,${userLat},${userLon}););out center;`);
+        const q8k = `[out:json][timeout:12];(
+          nwr["amenity"="bus_station"](around:8000,${userLat},${userLon});
+          nwr["highway"="bus_stop"](around:3000,${userLat},${userLon});
+          nwr["name"~"Bus Stand|பேருந்து நிலையம்",i](around:8000,${userLat},${userLon});
+        );out center;`;
+        data = await fetchOverpassWithFallback(q8k);
       }
 
-      const stops = (data && data.elements ? data.elements : []).map(el => {
+      let stops = (data && data.elements ? data.elements : []).map(el => {
         const lat = el.lat || (el.center && el.center.lat);
         const lon = el.lon || (el.center && el.center.lon);
         if (!lat || !lon) return null;
-        const isMain = el.tags && el.tags.amenity === 'bus_station';
+        const isMain = el.tags && (el.tags.amenity === 'bus_station' || /bus stand|பேருந்து நிலையம்/i.test(el.tags.name || ''));
         const name = (el.tags && (isTa ? (el.tags['name:ta'] || el.tags.name) : el.tags.name)) || (isMain ? (isTa ? 'பேருந்து நிலையம்' : 'Bus Stand') : (isTa ? 'பேருந்து நிறுத்தம்' : 'Bus Stop'));
         const enName = (el.tags && el.tags.name) || name;
-        const distKm = calculateGpsDistance(userLat, userLon, lat, lon);
+        const distKm = getExactMeters(userLat, userLon, lat, lon);
         return { name, enName, lat, lon, distKm, isMain };
-      }).filter(Boolean).sort((a, b) => a.distKm - b.distKm).slice(0, 4);
+      }).filter(Boolean);
 
       if (!stops.length) {
-        resultBox.innerHTML = `<p style="font-size:0.82rem; color:#fbbf24; margin-top:8px;">📍 ${isTa ? 'அருகில் பஸ் ஸ்டாண்ட் கிடைக்கவில்லை.' : 'No bus stand found nearby.'}</p>`;
+        const delta = 0.04;
+        const viewbox = `${userLon - delta},${userLat + delta},${userLon + delta},${userLat - delta}`;
+        const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&bounded=1&viewbox=${viewbox}&q=${encodeURIComponent('bus stand')}`);
+        const nomData = await nomRes.json();
+        if (nomData && nomData.length) {
+          stops = nomData.map(item => {
+            const lat = parseFloat(item.lat);
+            const lon = parseFloat(item.lon);
+            const nm = item.display_name.split(',')[0] || (isTa ? 'பேருந்து நிலையம்' : 'Bus Stand');
+            return { name: nm, enName: nm, lat, lon, distKm: getExactMeters(userLat, userLon, lat, lon), isMain: true };
+          });
+        }
+      }
+
+      const seen = new Set();
+      stops = stops.sort((a, b) => a.distKm - b.distKm).filter(st => {
+        const k = st.name.toLowerCase() + '_' + Math.round(st.distKm * 20);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      }).slice(0, 4);
+
+      if (!stops.length) {
+        resultBox.innerHTML = `<p style="font-size:0.82rem; color:#fbbf24; margin-top:8px;">📍 ${isTa ? 'அருகில் பஸ் ஸ்டாண்ட் தரவு கிடைக்கவில்லை.' : 'No bus stand found nearby.'}</p>`;
         return;
       }
 
       const closest = stops[0];
-      const atStand = closest.distKm <= 0.12
-        ? `<div style="padding:10px; margin-top:10px; border-radius:12px; background:rgba(16,185,129,0.22); border:1px solid #10b981; color:#fff; font-size:0.84rem; font-weight:700;">✅ ${isTa ? `நீங்கள் இப்போது "${closest.name}" பஸ் ஸ்டாண்டில்தான் நிற்கிறீர்கள்!` : `You are inside "${closest.name}"!`}</div>`
+      const atStand = closest.distKm <= 0.15
+        ? `<div style="padding:10px; margin-top:10px; border-radius:12px; background:rgba(16,185,129,0.22); border:1px solid #10b981; color:#fff; font-size:0.84rem; font-weight:700;">✅ ${isTa ? `நீங்கள் இப்போது "${closest.name}" பஸ் ஸ்டாண்டில்தான் நிற்கிறீர்கள் (${Math.round(closest.distKm * 1000)} m)!` : `You are right at "${closest.name}" (${Math.round(closest.distKm * 1000)} m)!`}</div>`
         : '';
 
       const cards = stops.map((st, idx) => {
         const m = Math.round(st.distKm * 1000);
         const distLabel = st.distKm < 1 ? `${m} m` : `${st.distKm.toFixed(1)} km`;
         const walkMin = Math.max(1, Math.round((st.distKm / 4.5) * 60));
-        const subLabel = st.distKm <= 0.12 ? '📍 Right Here' : `🚶 ~${walkMin} min`;
+        const subLabel = st.distKm <= 0.15 ? '📍 Right Here' : `🚶 ~${walkMin} min`;
         const safeEn = st.enName.replace(/'/g, '');
         const safeNm = st.name.replace(/'/g, '');
         return `
@@ -274,4 +324,4 @@ window.findNearestBusStandLive = function() {
 };
 
 setInterval(buildUnified3In1Box, 300);
-  
+                                         
