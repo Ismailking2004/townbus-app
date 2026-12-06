@@ -435,8 +435,6 @@ window.findNearestBusStandLive = function() {
       }
     },
     () => {
-      resultBox.innerHTML = `<p style="color:#f87171; font-size:0.8rem; margin-top:8px;">⚠️ ${isTa ? 'GPS Location அனுமதி தேவை.' : 'GPS Location permission required.'}</p>`;
-    },
     { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
   );
 };
