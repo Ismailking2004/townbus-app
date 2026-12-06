@@ -426,7 +426,7 @@ window.findNearestBusStandLive = function() {
             <div id="inAppLeafletMap" style="width:100%; height:220px;"></div>
           </div>
           ${cardsHTML}
-        `;
+                  `;
 
         const firstDist = closest.finalKm < 1 ? `${Math.round(closest.finalKm * 1000)} m` : `${closest.finalKm.toFixed(1)} km`;
         showInAppRouteMap(closest.lat, closest.lon, closest.displayName, firstDist);
@@ -435,5 +435,11 @@ window.findNearestBusStandLive = function() {
       }
     },
     () => {
-      resultBox.innerHTML = `<p style="color:#f87171; font-size:0.8rem; margin-top:8px;">⚠️ ${isTa ? 'GPS Location அனுமதி தேவை.' : 'GPS Location permission required.'}</p>`; }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 } ); };  setInterval(buildUnified3In1Box, 300); ```  ### முக்கியக் குறிப்பு: * இப்போது Line 399-ல் உள்ள **`1)} ${isTa ? 'கி.மீ' : 'km'}`)`** என்ற முழு வரியையும் அழித்துவிட்டு, மேலே உள்ள பகுதியை Paste செய்யுங்கள் (ஏனெனில் மேலே உள்ள முதல் வரியே அந்த வரியுடன் தொடங்குகிறது)[span_3](start_span)[span_3](end_span).
-* அதை **Commit changes** செய்த பிறகு, `index.html` கோப்பில் `map-search.js?v=4` என மாற்றி சேமித்தால் உடனடியாகப் பிழை நீங்கி ஆப் இயங்கும்!
+      resultBox.innerHTML = `<p style="color:#f87171; font-size:0.8rem; margin-top:8px;">⚠️ ${isTa ? 'GPS Location அனுமதி தேவை.' : 'GPS Location permission required.'}</p>`;
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+  );
+};
+
+setInterval(buildUnified3In1Box, 300);
+          
