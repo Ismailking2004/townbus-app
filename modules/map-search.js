@@ -23,9 +23,17 @@ async function fetchOverpassWithFallback(query) {
   return null;
 }
 
+// =========================================================
+// 1. 3-இன்-1 டேப் பெட்டி + புதிய நவீன பஸ் டைமிங் கார்டு வடிவமைப்பு
+// =========================================================
 function buildUnified3In1Box() {
   const tabBus = document.getElementById('tab-bus');
-  if (!tabBus || typeof resultsActive !== 'undefined' && resultsActive) return;
+  if (!tabBus) return;
+
+  // பஸ் டைமிங் ரிசல்ட் கார்டுகளை புதிய நவீன வடிவமைப்பிற்கு மாற்றுதல்
+  upgradeBusTimingCardsDesign();
+
+  if (typeof resultsActive !== 'undefined' && resultsActive) return;
 
   const cards = tabBus.querySelectorAll(':scope > .glass-card');
   if (cards.length < 2) return;
@@ -35,7 +43,6 @@ function buildUnified3In1Box() {
   const busSearchCard = cards[1];
   const isTa = typeof currentLang !== 'undefined' && currentLang === 'ta';
 
-  // தனித்தனி பெட்டிகளை மறைத்து ஒரே பெட்டிக்குள் இணைத்தல்
   gpsCard.style.display = 'none';
   busSearchCard.style.display = 'none';
 
@@ -45,7 +52,6 @@ function buildUnified3In1Box() {
   unifiedCard.style.cssText = 'padding:16px; margin-bottom:14px; border:1px solid rgba(236,72,153,0.4);';
 
   unifiedCard.innerHTML = `
-    <!-- 3-in-1 Segmented Tab Switcher -->
     <div style="display:flex; gap:6px; padding:5px; border-radius:14px; background:rgba(13,6,31,0.75); border:1px solid rgba(255,255,255,0.12); margin-bottom:16px;">
       <button id="uTab-timings" onclick="switchUnifiedTab('timings')" style="flex:1; padding:9px 6px; border-radius:10px; font-size:0.78rem; font-weight:700; cursor:pointer; border:none; transition:0.25s;">
         🕒 ${isTa ? 'பஸ் நேரம்' : 'Bus Timings'}
@@ -58,10 +64,8 @@ function buildUnified3In1Box() {
       </button>
     </div>
 
-    <!-- TAB 1: Bus Timings -->
     <div id="uPane-timings"></div>
 
-    <!-- TAB 2: Live GPS -->
     <div id="uPane-live" style="display:none;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div>
@@ -69,7 +73,7 @@ function buildUnified3In1Box() {
             📍 ${isTa ? 'அருகிலுள்ள பஸ் ஸ்டாண்ட் (Live)' : 'Nearest Bus Stand (Live)'}
           </div>
           <div style="font-size:0.75rem; color:#93c5fd;">
-            ${isTa ? 'நீங்கள் இருக்கும் இடத்திலிருந்து எவ்வளவு தூரம்?' : 'Check distance & walking time from your GPS'}
+            ${isTa ? 'நீங்கள் இருக்கும் இடத்திலிருந்து எவ்வளவு தூரம்?' : 'Check exact distance from your current spot'}
           </div>
         </div>
         <button onclick="findNearestBusStandLive()" style="background:linear-gradient(135deg, #0ea5e9, #2563eb); color:#fff; border:none; padding:9px 13px; border-radius:10px; font-size:0.8rem; font-weight:700; cursor:pointer; white-space:nowrap;">
@@ -79,7 +83,6 @@ function buildUnified3In1Box() {
       <div id="liveGpsResult"></div>
     </div>
 
-    <!-- TAB 3: Place Map Search -->
     <div id="uPane-place" style="display:none;">
       <div style="font-size:0.9rem; font-weight:700; color:#fff; margin-bottom:4px;">
         🔍 ${isTa ? 'ஊர் / பஸ் ஸ்டாண்ட் மேப் தேடல்' : 'Search Bus Stand / Place Map'}
@@ -100,7 +103,6 @@ function buildUnified3In1Box() {
     </div>
   `;
 
-  // பழைய Live GPS ID மோதலைத் தவிர்க்க பழைய உள்ளடக்கத்தை அழித்து, பஸ் தேடல் உள்ளடக்கத்தை Tab 1-க்குள் நகர்த்துதல்
   gpsCard.innerHTML = '';
   const paneTimings = unifiedCard.querySelector('#uPane-timings');
   while (busSearchCard.firstChild) {
@@ -109,6 +111,74 @@ function buildUnified3In1Box() {
 
   tabBus.insertBefore(unifiedCard, gpsCard);
   switchUnifiedTab(unifiedActiveTab);
+}
+
+// படத்திலுள்ள நவீன வடிவமைப்பிற்கு பஸ் டைமிங் கார்டுகளை மாற்றுதல்
+function upgradeBusTimingCardsDesign() {
+  const busCards = document.querySelectorAll('.bus-card');
+  busCards.forEach(card => {
+    if (card.dataset.modernStyled === 'true') return;
+
+    const timeEl = card.querySelector('.bus-time');
+    const routeEl = card.querySelector('.bus-route');
+    const nameEl = card.querySelector('.bus-name');
+    const typeEl = card.querySelector('.bus-type');
+    if (!timeEl || !routeEl) return;
+
+    const timeStr = timeEl.innerText.trim();
+    const routeFull = routeEl.innerText.trim();
+    const busName = nameEl ? nameEl.innerText.trim() : 'TNSTC / Bus';
+    const busType = typeEl ? typeEl.innerText.trim() : 'Bus';
+
+    // "From -> To" என்பதைப் பிரித்தல்
+    let fromPlace = '';
+    let toPlace = routeFull;
+    if (routeFull.includes('→')) {
+      const parts = routeFull.split('→');
+      fromPlace = parts[0].trim();
+      toPlace = parts[1].trim();
+    } else if (routeFull.includes(' to ')) {
+      const parts = routeFull.split(' to ');
+      fromPlace = parts[0].trim();
+      toPlace = parts[1].trim();
+    }
+
+    const isLive = /live|express|setc|1to1/i.test(busType + ' ' + busName);
+    const badgeBg = isLive
+      ? 'background:linear-gradient(135deg,#ec4899,#8b5cf6); color:#fff;'
+      : 'background:rgba(56,189,248,0.2); color:#38bdf8; border:1px solid rgba(56,189,248,0.45);';
+
+    card.dataset.modernStyled = 'true';
+    card.style.cssText = 'padding:14px 16px; margin-bottom:12px; border-radius:16px; background:rgba(255,255,255,0.06); border:1px solid rgba(56,189,248,0.28); box-shadow:0 6px 18px rgba(0,0,0,0.25);';
+
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+        <div style="font-size:0.95rem; font-weight:700; color:#f3e8ff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+          ${busName}
+        </div>
+        <span style="${badgeBg} font-size:0.7rem; font-weight:700; padding:3px 10px; border-radius:20px; white-space:nowrap;">
+          ${busType}
+        </span>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+        <div style="font-size:1.45rem; font-weight:800; color:#ffffff; letter-spacing:0.3px;">
+          ${timeStr}
+        </div>
+        <div style="font-size:1.25rem; font-weight:800; background:linear-gradient(90deg,#38bdf8,#ec4899); -webkit-background-clip:text; -webkit-text-fill-color:transparent;">
+          ➔
+        </div>
+        <div style="font-size:1.15rem; font-weight:700; color:#ffffff; text-align:right; max-width:46%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+          ${toPlace}
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.76rem; color:#94a3b8;">
+        <span>🕒 ${timeStr}</span>
+        <span>${fromPlace ? '📍 ' + fromPlace : ''}</span>
+      </div>
+    `;
+  });
 }
 
 function switchUnifiedTab(tabName) {
@@ -153,7 +223,7 @@ async function searchPlaceBusStandMap() {
       const tLon = parseFloat(townData[0].lon);
       shortTitle = townData[0].display_name.split(',')[0] || queryText;
 
-      const standQuery = `[out:json][timeout:10];(nwr["amenity"="bus_station"](around:3500,${tLat},${tLon});nwr["highway"="bus_stop"](around:2000,${tLat},${tLon}););out center 5;`;
+      const standQuery = `[out:json][timeout:10];(nwr["amenity"="bus_station"](around:3000,${tLat},${tLon});nwr["highway"="bus_stop"](around:1500,${tLat},${tLon}););out center 5;`;
       const standData = await fetchOverpassWithFallback(standQuery);
 
       if (standData && standData.elements && standData.elements.length > 0) {
@@ -239,6 +309,9 @@ async function searchPlaceBusStandMap() {
   }
 }
 
+// =========================================================
+// 2. துல்லியமான அருகிலுள்ள பஸ் ஸ்டாண்ட் (120m உள்ளே -> 1km -> 8km)
+// =========================================================
 window.findNearestBusStandLive = function() {
   const resultBox = document.getElementById('liveGpsResult');
   if (!resultBox) return;
@@ -249,7 +322,7 @@ window.findNearestBusStandLive = function() {
     return;
   }
 
-  resultBox.innerHTML = `<p style="color:#38bdf8; font-size:0.82rem; margin-top:8px;">📡 ${isTa ? 'உங்கள் துல்லியமான GPS இருப்பிடத்தைக் கண்டறிகிறது...' : 'Detecting exact GPS location...'}</p>`;
+  resultBox.innerHTML = `<p style="color:#38bdf8; font-size:0.82rem; margin-top:8px;">📡 ${isTa ? 'உங்கள் துல்லியமான இருப்பிடத்தைச் சரிபார்க்கிறது...' : 'Checking your exact location...'}</p>`;
 
   navigator.geolocation.getCurrentPosition(
     async (position) => {
@@ -257,13 +330,19 @@ window.findNearestBusStandLive = function() {
       const userLon = position.coords.longitude;
       if (typeof currentUserCoords !== 'undefined') currentUserCoords = { lat: userLat, lon: userLon };
 
-      resultBox.innerHTML = `<p style="color:#34d399; font-size:0.82rem; margin-top:8px;">🔍 ${isTa ? 'மிக அருகிலுள்ள பஸ் ஸ்டாண்டுகளைத் தேடுகிறது...' : 'Finding nearest bus stands...'}</p>`;
-
       try {
-        const query = `[out:json][timeout:12];(nwr["amenity"="bus_station"](around:12000,${userLat},${userLon});nwr["highway"="bus_stop"](around:5000,${userLat},${userLon});nwr["public_transport"="station"](around:12000,${userLat},${userLon}););out center;`;
-        let data = await fetchOverpassWithFallback(query);
-        let rawElements = [];
+        // முதலில் 1.2 கி.மீ (1200 மீட்டர்) சுற்றளவில் உள்ள பஸ் ஸ்டாண்ட் & பஸ் ஸ்டாப்களை மட்டும் தேடுதல்
+        const nearQuery = `[out:json][timeout:10];(nwr["amenity"="bus_station"](around:1200,${userLat},${userLon});nwr["highway"="bus_stop"](around:1200,${userLat},${userLon});nwr["public_transport"~"station|platform|stop_position"](around:1200,${userLat},${userLon}););out center;`;
+        let data = await fetchOverpassWithFallback(nearQuery);
 
+        // 1.2 கி.மீ-க்குள் எதுவும் இல்லையென்றால் மட்டுமே 8 கி.மீ வரை விரிவுபடுத்துதல்
+        if (!data || !data.elements || data.elements.length === 0) {
+          resultBox.innerHTML = `<p style="color:#34d399; font-size:0.82rem; margin-top:8px;">🔍 ${isTa ? '1 கி.மீ-க்குள் இல்லை; அடுத்த அருகிலுள்ள பஸ் ஸ்டாண்டைத் தேடுகிறது...' : 'Expanding search to nearest town bus stand...'}</p>`;
+          const wideQuery = `[out:json][timeout:12];(nwr["amenity"="bus_station"](around:8000,${userLat},${userLon});nwr["highway"="bus_stop"](around:4000,${userLat},${userLon});nwr["public_transport"="station"](around:8000,${userLat},${userLon}););out center;`;
+          data = await fetchOverpassWithFallback(wideQuery);
+        }
+
+        let rawElements = [];
         if (data && data.elements && data.elements.length > 0) {
           rawElements = data.elements.map(el => {
             const lat = el.lat || (el.center && el.center.lat);
@@ -278,84 +357,39 @@ window.findNearestBusStandLive = function() {
           }).filter(Boolean);
         }
 
-        if (rawElements.length === 0) {
-          const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=bus+stand&viewbox=${userLon-0.08},${userLat+0.08},${userLon+0.08},${userLat-0.08}&bounded=1`);
-          const nomData = await nomRes.json();
-          rawElements = (nomData || []).map(item => {
-            const lat = parseFloat(item.lat);
-            const lon = parseFloat(item.lon);
-            const name = item.display_name.split(',')[0];
-            return { displayName: name, rawEnName: name, lat, lon, distKm: calculateGpsDistance(userLat, userLon, lat, lon), isMainStation: true };
-          });
-        }
+        // ஒரே பெயரில் இருக்கும் அருகிலுள்ள ஸ்டாப்களை வடிகட்டி, மிக அருகில் உள்ளதை முதலில் வைத்தல்
+        const seenNames = new Set();
+        const uniqueStops = rawElements
+          .sort((a, b) => a.distKm - b.distKm)
+          .filter(st => {
+            const key = st.displayName.toLowerCase() + '_' + Math.round(st.distKm * 10);
+            if (seenNames.has(key)) return false;
+            seenNames.add(key);
+            return true;
+          })
+          .slice(0, 4);
 
-        const stopsWithDistance = rawElements.sort((a, b) => a.distKm - b.distKm).slice(0, 4);
-
-        if (stopsWithDistance.length === 0) {
+        if (uniqueStops.length === 0) {
           resultBox.innerHTML = `<p style="font-size:0.82rem; color:#fbbf24; margin-top:8px;">${isTa ? '📍 அருகில் பஸ் ஸ்டாண்ட் தரவு கிடைக்கவில்லை.' : '📍 No bus stand found nearby.'}</p>`;
           return;
         }
 
-        const enrichedStops = await Promise.all(stopsWithDistance.map(async (st) => {
+        const enrichedStops = await Promise.all(uniqueStops.map(async (st) => {
+          // 150 மீட்டருக்குள் இருந்தால் நேர்க்கோட்டு தூரத்தையே துல்லியமாக வைத்தல் (OSRM சுற்றி வளைப்பதைத் தவிர்க்க)
+          if (st.distKm <= 0.15) {
+            st.finalKm = st.distKm;
+            return st;
+          }
           try {
             const routeRes = await fetch(`https://router.project-osrm.org/route/v1/driving/${userLon},${userLat};${st.lon},${st.lat}?overview=false`);
             const routeData = await routeRes.json();
             if (routeData.routes && routeData.routes[0]) {
-              st.roadKm = routeData.routes[0].distance / 1000;
+              st.finalKm = routeData.routes[0].distance / 1000;
               st.driveMins = Math.max(1, Math.round(routeData.routes[0].duration / 60));
+            } else {
+              st.finalKm = st.distKm;
             }
-          } catch (e) {}
-          return st;
-        }));
-
-        const cardsHTML = enrichedStops.map((st, idx) => {
-          const finalKm = st.roadKm !== undefined ? st.roadKm : st.distKm;
-          const distText = finalKm < 0.08
-            ? (isTa ? 'நீங்கள் இங்கே உள்ளீர்கள் (0 m)' : 'You are here (0 m)')
-            : (finalKm < 1 ? `${Math.round(finalKm * 1000)} ${isTa ? 'மீ' : 'm'}` : `${finalKm.toFixed(1)} ${isTa ? 'கி.மீ' : 'km'}`);
-          const walkMins = Math.max(1, Math.round((finalKm / 4.5) * 60));
-          const timeText = finalKm < 0.08 ? '📍 Live' : (finalKm <= 1.8 ? `🚶 ~${walkMins} min` : `🏍️ ~${st.driveMins || 5} min`);
-          const badge = idx === 0 ? `<span style="background:#10b981; color:#000; font-size:0.66rem; padding:2px 6px; border-radius:6px; font-weight:700; margin-left:4px;">${isTa ? 'மிக அருகில்' : 'Nearest'}</span>` : '';
-          const safeSearch = (st.rawEnName || st.displayName).replace(/'/g, '');
-          const safeDisp = st.displayName.replace(/'/g, '');
-
-          return `
-            <div style="padding:10px; margin-top:8px; border-radius:12px; background:rgba(255,255,255,0.07); border:1px solid rgba(56,189,248,0.25);">
-              <div style="font-size:0.86rem; font-weight:700; color:#fff;">${st.isMainStation ? '🚏' : '🚌'} ${st.displayName} ${badge}</div>
-              <div style="font-size:0.78rem; color:#38bdf8; margin-top:3px;">📏 <b>${distText}</b> • ${timeText}</div>
-              <div style="display:flex; gap:8px; margin-top:9px;">
-                <button onclick="showInAppRouteMap(${st.lat}, ${st.lon}, '${safeDisp}', '${distText}')" style="flex:1; background:rgba(56,189,248,0.18); color:#38bdf8; border:1px solid #38bdf8; padding:6px 8px; border-radius:8px; font-size:0.75rem; font-weight:700; cursor:pointer;">🗺️ ${isTa ? 'மேப்பில் பார்' : 'View Map'}</button>
-                <button onclick="openBusTimingsFromMap('${safeSearch}', '${safeDisp}')" style="flex:1; background:var(--infinity-grad); color:#fff; border:none; padding:6px 8px; border-radius:8px; font-size:0.75rem; font-weight:700; cursor:pointer;">🕒 ${isTa ? 'பஸ் நேரம்' : 'Timings'}</button>
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        resultBox.innerHTML = `
-          <div id="inAppMapWrapper" style="display:none; margin-top:10px; border-radius:12px; overflow:hidden; border:1px solid #38bdf8; background:#0f172a;">
-            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:rgba(56,189,248,0.15);">
-              <span id="inAppMapTitle" style="font-size:0.78rem; font-weight:700; color:#fff;"></span>
-              <button onclick="document.getElementById('inAppMapWrapper').style.display='none'" style="background:#ef4444; color:#fff; border:none; border-radius:6px; padding:2px 8px; font-size:0.72rem; cursor:pointer;">✕</button>
-            </div>
-            <div id="inAppLeafletMap" style="width:100%; height:220px;"></div>
-          </div>
-          ${cardsHTML}
-        `;
-
-        const firstStop = enrichedStops[0];
-        const firstKm = firstStop.roadKm !== undefined ? firstStop.roadKm : firstStop.distKm;
-        const firstDist = firstKm < 1 ? `${Math.round(firstKm * 1000)} m` : `${firstKm.toFixed(1)} km`;
-        showInAppRouteMap(firstStop.lat, firstStop.lon, firstStop.displayName, firstDist);
-      } catch (err) {
-        resultBox.innerHTML = `<p style="color:#f87171; font-size:0.8rem; margin-top:8px;">⚠️ ${isTa ? 'சர்வர் பிஸியாக உள்ளது. மீண்டும் Check Live அழுத்தவும்.' : 'Server busy, tap Check Live again.'}</p>`;
-      }
-    },
-    () => {
-      resultBox.innerHTML = `<p style="color:#f87171; font-size:0.8rem; margin-top:8px;">⚠️ ${isTa ? 'GPS Location அனுமதி தேவை.' : 'GPS Location permission required.'}</p>`;
-    },
-    { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
-  );
-};
-
-setInterval(buildUnified3In1Box, 350);
-                                              
+          } catch (e) {
+            st.finalKm = st.distKm;
+          }
+          retu   
